@@ -361,10 +361,18 @@ function readHist(ctx, key) {
 async function loadOne(ctx, sub) {
   const key = `egern.subscription.hark.v2.${hashString(sub.url)}`;
   const ua = String(ctx.env?.SUBSCRIPTION_USER_AGENT || '').trim();
+  const autoUpdate = String(ctx.env?.AUTO_UPDATE ?? 'false').trim().toLowerCase() === 'true';
+
+  let cached = null;
+  try { cached = ctx.storage?.getJSON(key); } catch {}
+  if (!autoUpdate && cached && (cached.traffic || cached.nodeCount)) {
+    const today = cached.traffic ? todayUsed(ctx, key, cached.traffic) : null;
+    return { ...sub, ...cached, mode: cached.traffic ? 'live' : 'nodesOnly', today, hist: readHist(ctx, key) };
+  }
+
   try {
     const fetched = await fetchSubscription(ctx, sub.url, ua);
-    let prev = null;
-    try { prev = ctx.storage?.getJSON(key); } catch {}
+    const prev = cached;
     // 本次没数到节点时沿用上次成功数到的节点数
     if (!(fetched.nodeCount > 0) && prev?.nodeCount > 0) fetched.nodeCount = prev.nodeCount;
     // 上次有流量、这次没拿到：别用「仅节点」覆盖，走缓存并提示
@@ -383,7 +391,6 @@ async function loadOne(ctx, sub) {
     throw new Error('订阅未返回可识别的流量信息');
   } catch (error) {
     const msg = String(error?.message || error || '加载失败');
-    const cached = ctx.storage?.getJSON(key);
     if (cached && (cached.traffic || cached.nodeCount)) {
       const today = cached.traffic ? todayUsed(ctx, key, cached.traffic) : null;
       return { ...sub, ...cached, mode: 'stale', error: msg, today, hist: readHist(ctx, key) };
@@ -689,6 +696,8 @@ function subRow(s, i, barW, opts = {}) {
 }
 
 function refreshAt(ctx) {
+  const autoUpdate = String(ctx.env?.AUTO_UPDATE ?? 'false').trim().toLowerCase() === 'true';
+  if (!autoUpdate) return undefined;
   const v = Number(ctx.env?.REFRESH_HOURS);
   const h = Number.isFinite(v) ? Math.min(24, Math.max(0.5, v)) : 2;
   return new Date(Date.now() + h * 3600000).toISOString();

@@ -87,9 +87,14 @@ env_schema:
     name: "组件标题"
     description: "多个订阅时显示的标题，默认「订阅流量」"
     default_value: ""
+  AUTO_UPDATE:
+    name: "自动更新"
+    description: "默认关闭（false）：有缓存时不再后台拉取，避免订阅开关关闭时报错；开启（true）后按刷新间隔自动拉取"
+    default_value: "false"
+    options: ["false", "true"]
   REFRESH_HOURS:
     name: "刷新间隔（小时）"
-    description: "范围 0.5 ~ 24"
+    description: "仅在开启自动更新时生效，范围 0.5 ~ 24"
     default_value: "2"
   SUBSCRIPTION_USER_AGENT:
     name: "自定义 User-Agent"
