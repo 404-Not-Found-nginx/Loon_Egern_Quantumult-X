@@ -402,7 +402,8 @@ export default async function (ctx) {
       trendColor = cached.trendColor || trendColor;
       hasTrendData = cached.hasTrendData || false;
       fillNote = cached.fillNote || "";
-      var fillDiffSummary = cached.fillDiffSummary || "";
+      var cardFillDiff = cached.cardFillDiff || "";
+      var cardFillDiffColor = cached.cardFillDiffColor || C.muted;
       hasCache = true;
     }
   } catch (_) {}
@@ -482,13 +483,15 @@ export default async function (ctx) {
       } catch (_) {}
     }
 
-    // 95号加满50L费用与下轮预计差额（展示在组件底部）
+    // 95号加满50L费用与下轮预计差额（中号放底部，大号放各油品卡片内）
     let fillDiffText = "";
+    let fillDiffColor = C.muted;
     if (apiPrediction && !apiPrediction.flat && apiPrediction.minV != null && apiPrediction.maxV != null) {
       const diffStr = apiPrediction.minV === apiPrediction.maxV
         ? (apiPrediction.minV * 50).toFixed(1)
         : `${(apiPrediction.minV * 50).toFixed(1)}-${(apiPrediction.maxV * 50).toFixed(1)}`;
       fillDiffText = `下轮预计${apiPrediction.up ? "多花" : "少花"} ¥${diffStr}`;
+      fillDiffColor = apiPrediction.up ? C.red : C.teal;
     } else if (apiPrediction && apiPrediction.flat) {
       fillDiffText = "下轮预计搁浅";
     }
@@ -496,7 +499,8 @@ export default async function (ctx) {
       const full50 = (prices.p95 * 50).toFixed(1);
       fillNote = fillDiffText ? `95号加满 50L ¥${full50} ${fillDiffText}` : `95号加满 50L ¥${full50}`;
     }
-    var fillDiffSummary = fillDiffText ? `加满 50L ${fillDiffText}` : "";
+    var cardFillDiff = fillDiffText;
+    var cardFillDiffColor = fillDiffColor;
 
     // 调价通知（合并自 IBL3ND）：距调价 3 天内且预测非搁浅时推送通知，同一轮同预测仅发一次
     const notifyEnabled = String((ctx.env && ctx.env.OIL_NOTIFY) == null ? "true" : ctx.env.OIL_NOTIFY).trim().toLowerCase() !== "false";
@@ -524,7 +528,7 @@ export default async function (ctx) {
     }
 
     // 缓存写入（借鉴 IBL3ND）
-    try { ctx.storage.setJSON(CACHE_KEY, { prices, items, regionName, trendLabel, trendInfo, trendColor, hasTrendData, fillNote, fillDiffSummary }); } catch (_) {}
+    try { ctx.storage.setJSON(CACHE_KEY, { prices, items, regionName, trendLabel, trendInfo, trendColor, hasTrendData, fillNote, cardFillDiff, cardFillDiffColor }); } catch (_) {}
   } catch (e) {
     if (hasCache) { fetchError = null; } else { fetchError = e && e.message ? e.message : String(e); }
   }
@@ -537,7 +541,7 @@ export default async function (ctx) {
   ].map(i => ({
     ...i,
     val: prices[i.key] !== null ? prices[i.key].toFixed(2) : "--",
-    fill50: prices[i.key] !== null ? `50L ¥${(prices[i.key] * 50).toFixed(1)}` : ""
+    fill50: prices[i.key] !== null ? `加满 50L ¥${(prices[i.key] * 50).toFixed(1)}` : ""
   }));
 
   const mkText = (text, size, weight, color, opts = {}) => ({
@@ -587,7 +591,11 @@ export default async function (ctx) {
         ] : []),
         ...(config.showFill && item.fill50 ? [
           mkSpacer(3),
-          mkText(item.fill50, config.fillFz ?? 10, "medium", C.muted, { maxLines: 1 })
+          mkText(item.fill50, config.fillFz ?? 10, "medium", C.muted, { maxLines: 1 }),
+          ...(cardFillDiff ? [
+            mkSpacer(1),
+            mkText(cardFillDiff, (config.fillFz ?? 10) - 0.5, "medium", cardFillDiffColor || C.muted, { maxLines: 1 })
+          ] : [])
         ] : []),
         mkSpacer()
       ]
@@ -637,7 +645,6 @@ export default async function (ctx) {
       showFill: true, fillFz: 10
     };
     const infoColor = nextAdjust.isUrgent ? C.red : C.gold;
-    const largeBottomNote = fillDiffSummary || fillNote;
 
     return {
       type: "widget", padding: [14, 16, 12, 16], ...rootBackground(),
@@ -656,18 +663,14 @@ export default async function (ctx) {
         ]},
         mkSpacer(10),
         { type: "stack", height: 0.5, backgroundColor: C.divider, borderRadius: 1, children: [] },
-        mkSpacer(7),
+        mkSpacer(8),
         mkRow([
           ...(hasTrendData ? [
             mkRow([mkText(trendLabel, 11, "medium", C.muted), mkText(trendInfo, 11, "bold", trendColor, { maxLines: 1 })], 2)
           ] : []),
           mkSpacer(),
           mkRow([mkIcon("arrow.triangle.2.circlepath", C.muted, 12), mkSpacer(4), mkText(updateTimeStr, 11, "bold", C.muted, { family: "Menlo" })], 0)
-        ], 0),
-        ...(largeBottomNote ? [
-          mkSpacer(3),
-          mkRow([mkText(largeBottomNote, 10, "medium", C.muted, { maxLines: 1 }), mkSpacer()], 0)
-        ] : [])
+        ], 0)
       ]
     };
   }
