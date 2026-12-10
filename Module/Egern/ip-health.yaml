@@ -1,28 +1,30 @@
-﻿name: "IP 杩為€氬仴搴?路 浜屽悎涓€鐗?
-description: "涓彿缁勪欢鏄剧ず澶氱珯椋庨櫓璇勪环锛涘ぇ鍙?灏忓彿/閿佸睆缁勪欢鏄剧ず鍑哄彛鍋ュ悍鍒嗐€丄SN銆丄I涓庢祦濯掍綋瑙ｉ攣鐘舵€?
+﻿name: "IP 连通健康 · 二合一版"
+description: "中号组件显示多站风险评价；大号/小号/锁屏组件显示出口健康分、ASN、AI与流媒体解锁状态"
 author: "Muse for Candy (Merged)"
 icon: "shield.checkered"
 update_interval: 3600
 env_schema:
   POLICY:
-    name: 妫€娴嬬瓥鐣?    description: 妫€娴嬪摢涓瓥鐣ョ粍鎴栬妭鐐圭殑鍑哄彛 IP (濡?妯″潡鑺傜偣銆侀娓?锛涚暀绌烘寜 Egern 鍒嗘祦瑙勫垯
+    name: 检测策略
+    description: 检测哪个策略组或节点的出口 IP (如 模块节点、香港)；留空按 Egern 分流规则
   MASK_IP:
-    name: IP 鎵撶爜
-    description: 闅愯棌 IP 涓棿娈碉紝榛樿寮€鍚?    default_value: "true"
+    name: IP 打码
+    description: 隐藏 IP 中间段，默认开启
+    default_value: "true"
     options:
       - "true"
       - "false"
   REFRESH_MINUTES:
-    name: 鍒锋柊闂撮殧锛堝垎閽燂級
-    description: 灏忕粍浠跺埛鏂伴棿闅旓紝榛樿 10 鍒嗛挓
+    name: 刷新间隔（分钟）
+    description: 小组件刷新间隔，默认 10 分钟
     default_value: "10"
   LABEL:
-    name: 鍚嶇О
-    description: 鏄剧ず鍦ㄥ彸涓嬭锛堝ぇ缁勪欢锛夛紝鐢ㄦ潵鍖哄垎澶氫釜灏忕粍浠讹紱涓嶅～鏃舵樉绀?IP
+    name: 名称
+    description: 显示在右下角（大组件），用来区分多个小组件；不填时显示 IP
     default_value: "IP"
 scriptings:
   - generic:
-      name: "IP杩為€氬仴搴?浜屽悎涓€"
+      name: "IP连通健康-二合一"
       script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/ip-health-widget.js"
       timeout: 30
       update_interval: 3600
@@ -33,8 +35,8 @@ scriptings:
         REFRESH_MINUTES: "10"
         LABEL: "IP"
 widgets:
-  - name: "IP杩為€氬仴搴?浜屽悎涓€"
-    script_name: "IP杩為€氬仴搴?浜屽悎涓€"
+  - name: "IP连通健康-二合一"
+    script_name: "IP连通健康-二合一"
     env:
       POLICY: ""
       IP: ""
