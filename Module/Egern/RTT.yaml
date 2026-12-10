@@ -1,0 +1,29 @@
+name: "多目标 RTT 延迟监测"
+description: "监测国内直连基准、Cloudflare 与指定策略组国际目标的实时延迟与连通性"
+author: "404"
+icon: "speedometer"
+update_interval: 3600
+env_schema:
+  POLICY:
+    name: "检测策略组"
+    description: "指定国际目标测速使用的策略组（如 模块节点、Final）；留空按默认分流"
+    default_value: ""
+  CARRIER_NAME:
+    name: "运营商名称（选填）"
+    description: "蜂窝网络下自定义显示的运营商名称"
+    default_value: ""
+scriptings:
+  - generic:
+      name: "RTT"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/RTT.js"
+      timeout: 30
+      update_interval: 3600
+      env:
+        POLICY: ""
+        CARRIER_NAME: ""
+widgets:
+  - name: "RTT"
+    script_name: "RTT"
+    env:
+      POLICY: ""
+      CARRIER_NAME: ""

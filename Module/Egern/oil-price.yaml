@@ -1,0 +1,44 @@
+﻿name: "鍏ㄥ浗娌逛环 路 浜屽悎涓€鐗?
+description: "瀹炴椂娌逛环锛堜腑鐭冲寲瀹樻柟娑ㄨ穼骞呬笌璧板娍鍥?/ 3鏁版嵁婧?/ 閫忔槑姣涚幓鐠冮鏍硷級+ 璺濊皟浠?澶╁唴鑷姩鎺ㄩ€佹定璺岄娴嬮€氱煡"
+author: "mickeu & iBL3ND (Merged)"
+icon: "https://raw.githubusercontent.com/Aswoth/Egern--Widget/main/icon/Gas-Icon.png"
+env_schema:
+  DATA_SOURCE:
+    name: "鏁版嵁婧?
+    description: "涓煶鍖栧畼鏂瑰惈娑ㄨ穼骞呭拰璧板娍鍥撅紙榛樿锛? 姹芥补浠锋牸缃戜粎浠锋牸 / 浠婃棩娌逛环鑱氬悎缃戜粎浠锋牸锛涗笅杞皟浠锋棩涓庨娴嬪缁堝彇姹芥补浠锋牸缃?
+    default_value: "涓煶鍖栧畼鏂?
+    options: ["涓煶鍖栧畼鏂?, "姹芥补浠锋牸缃?, "浠婃棩娌逛环鑱氬悎缃?]
+  WIDGET_STYLE:
+    name: "灏忕粍浠舵牱寮?
+    description: "glass 閫忔槑锛堥粯璁わ級/ classic 鍘熺増"
+    default_value: "glass"
+    options: ["glass", "classic"]
+  PROVINCE:
+    name: "鐪佷唤"
+    description: "濉渷浠藉悕绉帮紙濡?婀栧崡銆佹箹鍖楋級鎴栫紪鐮侊紙濡?43銆?2锛夛紝榛樿婀栧崡"
+    default_value: "婀栧崡"
+  CITY:
+    name: "鍩庡競"
+    description: "鍩庡競鎴栧湴鍖哄悕绉帮紝榛樿闀挎矙"
+    default_value: "闀挎矙"
+  AREA_INDEX:
+    name: "鍖哄煙绱㈠紩锛堥€夊～锛?
+    description: "澶氬尯鍩熺壒娈婄储寮曪紙鏁板瓧锛夛紝鐣欑┖鑷姩鍖归厤"
+    default_value: ""
+  OFFSET_SCALE:
+    name: "娑ㄨ穼骞呯郴鏁帮紙閫夊～锛?
+    description: "娑ㄨ穼骞呯郴鏁扮缉鏀撅紝榛樿 1"
+    default_value: "1"
+  OIL_NOTIFY:
+    name: "璋冧环閫氱煡"
+    description: "璺濊皟浠?澶╁唴涓旈娴嬫定璺屾椂鎺ㄩ€侀€氱煡锛屽悓涓€杞悓涓€棰勬祴鍙彂涓€娆?
+    default_value: "true"
+    options: ["true", "false"]
+scriptings:
+  - generic:
+      name: "鍏ㄥ浗娌逛环-浜屽悎涓€"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/oil-price-widget.js"
+      timeout: 30
+widgets:
+  - name: "鍏ㄥ浗娌逛环-浜屽悎涓€"
+    script_name: "鍏ㄥ浗娌逛环-浜屽悎涓€"

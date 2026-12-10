@@ -1,0 +1,14 @@
+name: "多源加权 IP 详情"
+description: "多源加权（ipinfo / ipapi.co / ip-api / IP.SB / CF+本地库）出口 IP 详情与网络环境监控小组件"
+author: "404"
+icon: "network"
+update_interval: 3600
+scriptings:
+  - generic:
+      name: "IP"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/IP.js"
+      timeout: 30
+      update_interval: 3600
+widgets:
+  - name: "IP"
+    script_name: "IP"

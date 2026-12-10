@@ -1,0 +1,23 @@
+name: "Wi-Fi Calling 路由器状态"
+description: "连接 OpenClash 面板监控 ONE NZ / Ultra 策略状态并支持直达 Zashboard 面板"
+author: "404"
+icon: "wifi"
+update_interval: 3600
+env_schema:
+  CLASH_SECRET:
+    name: "Clash 面板密钥"
+    description: "OpenClash / Mihomo 外部控制 API 密钥"
+    default_value: ""
+scriptings:
+  - generic:
+      name: "wfc"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/wfc.js"
+      timeout: 30
+      update_interval: 3600
+      env:
+        CLASH_SECRET: ""
+widgets:
+  - name: "Wi-Fi Calling"
+    script_name: "wfc"
+    env:
+      CLASH_SECRET: ""
