@@ -378,10 +378,11 @@ export default async function (ctx) {
   const prices = { p92: null, p95: null, p98: null, diesel: null };
   const items  = { p92: null, p95: null, p98: null, diesel: null };
   let regionName = cityName || "全国";
-  let trendLabel = nextAdjust.isUrgent ? "下轮预测: " : "较上次调整: ";
+  let trendLabel = "较上次调整: ";
   let trendInfo  = "";
   let trendColor = C.muted;
-  let hasTrendData = false; 
+  let hasTrendData = false;
+  let fillNote = "";
   let fetchError = null;
 
   // 缓存（借鉴 IBL3ND）：fetch 前先读缓存，失败时降级用缓存数据；缓存键带数据源，换源不串数据
@@ -396,9 +397,11 @@ export default async function (ctx) {
       prices.diesel = cached.prices.diesel ?? null;
       if (cached.items) { items.p92 = cached.items.p92 || null; items.p95 = cached.items.p95 || null; items.p98 = cached.items.p98 || null; items.diesel = cached.items.diesel || null; }
       regionName = cached.regionName || regionName;
+      trendLabel = cached.trendLabel || trendLabel;
       trendInfo = cached.trendInfo || "";
       trendColor = cached.trendColor || trendColor;
       hasTrendData = cached.hasTrendData || false;
+      fillNote = cached.fillNote || "";
       hasCache = true;
     }
   } catch (_) {}
@@ -458,30 +461,38 @@ export default async function (ctx) {
       }
     }
 
-    // 调价临近（≤3天）：用前面已取到的真实预测覆盖显示，失败或平时均显示“较上次调整”
-    if (nextAdjust.isUrgent) {
+    // 优先展示汽油价格网实时"下轮预测"（不限最后3天），抓不到时回退显示"较上次调整"
+    if (apiPrediction) {
       try {
-        const prediction = apiPrediction;
-        if (prediction) {
-          if (prediction.flat) {
-            trendLabel = "下轮预测: ";
-            trendColor = C.muted;
-            trendInfo  = "搁浅/暂不调整";
-            hasTrendData = true;
-          } else {
-            const rangeStr = prediction.minV === prediction.maxV
-              ? `${prediction.minV.toFixed(2)}¥/L`
-              : `${prediction.minV.toFixed(2)}-${prediction.maxV.toFixed(2)}¥/L`;
-            trendLabel = "下轮预测: ";
-            trendColor = prediction.up ? C.red : C.teal;
-            trendInfo  = `${prediction.up ? "↑" : "↓"} ${rangeStr}`;
-            hasTrendData = true;
-          }
+        if (apiPrediction.flat) {
+          trendLabel = "下轮预测: ";
+          trendColor = C.muted;
+          trendInfo  = "搁浅/暂不调整";
+          hasTrendData = true;
         } else {
-          trendLabel = "较上次调整: ";
+          const rangeStr = apiPrediction.minV === apiPrediction.maxV
+            ? `${apiPrediction.minV.toFixed(2)}¥/L`
+            : `${apiPrediction.minV.toFixed(2)}-${apiPrediction.maxV.toFixed(2)}¥/L`;
+          trendLabel = "下轮预测: ";
+          trendColor = apiPrediction.up ? C.red : C.teal;
+          trendInfo  = `${apiPrediction.up ? "↑" : "↓"} ${rangeStr}`;
+          hasTrendData = true;
         }
-      } catch (_) {
-        trendLabel = "较上次调整: ";
+      } catch (_) {}
+    }
+
+    // 95号加满50L费用与下轮预计差额（展示在组件底部）
+    if (prices.p95 != null) {
+      const full50 = (prices.p95 * 50).toFixed(1);
+      if (apiPrediction && !apiPrediction.flat && apiPrediction.minV != null && apiPrediction.maxV != null) {
+        const diffStr = apiPrediction.minV === apiPrediction.maxV
+          ? (apiPrediction.minV * 50).toFixed(1)
+          : `${(apiPrediction.minV * 50).toFixed(1)}-${(apiPrediction.maxV * 50).toFixed(1)}`;
+        fillNote = `95号加满 50L ¥${full50} 下轮预计${apiPrediction.up ? "多花" : "少花"} ¥${diffStr}`;
+      } else if (apiPrediction && apiPrediction.flat) {
+        fillNote = `95号加满 50L ¥${full50} 下轮预计搁浅`;
+      } else {
+        fillNote = `95号加满 50L ¥${full50}`;
       }
     }
 
@@ -511,7 +522,7 @@ export default async function (ctx) {
     }
 
     // 缓存写入（借鉴 IBL3ND）
-    try { ctx.storage.setJSON(CACHE_KEY, { prices, items, regionName, trendInfo, trendColor, hasTrendData }); } catch (_) {}
+    try { ctx.storage.setJSON(CACHE_KEY, { prices, items, regionName, trendLabel, trendInfo, trendColor, hasTrendData, fillNote }); } catch (_) {}
   } catch (e) {
     if (hasCache) { fetchError = null; } else { fetchError = e && e.message ? e.message : String(e); }
   }
@@ -640,7 +651,11 @@ export default async function (ctx) {
           ] : []),
           mkSpacer(),
           mkRow([mkIcon("arrow.triangle.2.circlepath", C.muted, 12), mkSpacer(4), mkText(updateTimeStr, 11, "bold", C.muted, { family: "Menlo" })], 0)
-        ], 0)
+        ], 0),
+        ...(fillNote ? [
+          mkSpacer(3),
+          mkRow([mkText(fillNote, 10, "medium", C.muted, { maxLines: 1 }), mkSpacer()], 0)
+        ] : [])
       ]
     };
   }
@@ -658,18 +673,22 @@ export default async function (ctx) {
         mkText(nextAdjust.dateStr, 11, "bold", infoColorMed),
         mkText(` ${nextAdjust.countdown}`, 11, "bold", infoColorMed)
       ], 0),
-      mkSpacer(24), 
+      mkSpacer(16), 
       mkRow(PRICE_ITEMS.map(item => buildPriceCard(item, cardCfgMed)), 6),
-      mkSpacer(15), 
+      mkSpacer(10), 
       { type: "stack", height: 0.5, backgroundColor: C.divider, borderRadius: 1, children: [] },
-      mkSpacer(8), 
+      mkSpacer(6), 
       mkRow([
         ...(hasTrendData ? [
           mkRow([mkText(trendLabel, 11, "medium", C.muted), mkText(trendInfo, 11, "bold", trendColor, { maxLines: 1 })], 2)
         ] : []),
         mkSpacer(),
         mkRow([mkIcon("arrow.triangle.2.circlepath", C.muted, 11), mkSpacer(4), mkText(updateTimeStr, 10, "bold", C.muted, { family: "Menlo" })], 0)
-      ], 0)
+      ], 0),
+      ...(fillNote ? [
+        mkSpacer(2),
+        mkRow([mkText(fillNote, 10, "medium", C.muted, { maxLines: 1 }), mkSpacer()], 0)
+      ] : [])
     ]
   };
 }
