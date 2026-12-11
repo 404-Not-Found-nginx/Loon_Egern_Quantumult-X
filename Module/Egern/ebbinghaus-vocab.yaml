@@ -50,13 +50,14 @@ scriptings:
       timeout: 30
   - http_request:
       name: "艾宾浩斯单词本-打卡页"
-      match: "^https?://example\\.com/vocab/"
+      match: "^https?://(?:www\\.)?example\\.com/vocab"
       script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/ebbinghaus-vocab-widget.js"
       timeout: 15
 mitm:
   hostnames:
     includes:
       - example.com
+      - www.example.com
 widgets:
   - name: "艾宾浩斯单词本"
     script_name: "艾宾浩斯单词本"

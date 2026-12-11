@@ -28,13 +28,14 @@ scriptings:
       timeout: 20
   - http_request:
       name: "有机分子本地交互页"
-      match: "^https?://example\\.com/molecule/"
+      match: "^https?://(?:www\\.)?example\\.com/molecule"
       script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/organic-molecules-widget.js"
       timeout: 15
 mitm:
   hostnames:
     includes:
       - example.com
+      - www.example.com
 widgets:
   - name: "随机有机小分子图鉴"
     script_name: "随机有机小分子图鉴"
