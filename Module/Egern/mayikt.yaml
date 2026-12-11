@@ -1,4 +1,4 @@
-name: 蚂蚁课堂 Infuse 播放
+name: 蚂蚁课堂本地播放
 description: 为视频 CDN 注入 Referer 与 User-Agent
 
 mitm:
