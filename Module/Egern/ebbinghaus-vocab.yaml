@@ -6,7 +6,7 @@ env_schema:
   WORD_SOURCE:
     name: "词库来源"
     description: "GitHub Raw/Gist 链接（支持 | 分隔多个），或直接填单词（逗号/换行分隔）；默认使用仓库示例词库"
-    default_value: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/vocab-sample.json"
+    default_value: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/ebbinghaus-vocab.json"
   CURVE_DAYS:
     name: "记忆曲线（天）"
     description: "逗号分隔的复习间隔天数，支持小数如 0.5，默认 1,2,4,7,15,30"
