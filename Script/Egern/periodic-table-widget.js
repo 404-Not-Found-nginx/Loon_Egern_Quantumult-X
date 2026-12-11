@@ -6,7 +6,7 @@
  * 默认每 5 分钟随机切换一个元素（数据首次拉取后永久缓存在本地）。
  */
 
-const STORE_DATA = 'eg_periodic_table_v3';
+const STORE_DATA = 'eg_periodic_table_v4';
 const DEFAULT_DATA_URL = 'https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/periodic-table.json';
 
 function categoryColor(cat) {
@@ -302,6 +302,7 @@ export default async function (ctx) {
                 mkKv('典型激发', el.exc, accent, 2),
                 mkKv('晶体/磁', `${el.cry} · ${el.mag}`, C.text),
                 ...(el.disc ? [mkKv('发现历史', el.disc, C.sub, 2)] : []),
+                ...(el.iso ? [mkKv('首次分离', el.iso, C.sub, 2)] : []),
               ],
             },
             { type: 'image', src: svg, width: 134, height: 134 },
