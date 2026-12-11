@@ -1,0 +1,42 @@
+name: "服务器监控 · Linux/Windows 二合一"
+description: "通过 SSH 实时监控服务器 CPU、内存、磁盘、网络与负载，支持 auto 自动识别或手动切换 Linux / Windows，支持多尺寸小组件"
+author: "egerndaddy & 404 (Merged)"
+icon: "server.rack"
+env_schema:
+  OS_TYPE:
+    name: "系统类型"
+    description: "auto 自动识别（默认，通过 uname 探测）；也可手动指定 linux 或 windows"
+    options: ["auto", "linux", "windows"]
+    default_value: "auto"
+  NAME:
+    name: "显示名称（选填）"
+    description: "自定义组件左上角显示的主机名，留空使用服务器自身主机名"
+    default_value: ""
+  host:
+    name: "主机地址"
+    description: "SSH 服务器 IP 或域名"
+    default_value: ""
+  port:
+    name: "端口"
+    description: "SSH 端口号"
+    default_value: "22"
+  username:
+    name: "用户名"
+    description: "SSH 登录用户名（Linux 常用 root，Windows 填对应账户名）"
+    default_value: "root"
+  password:
+    name: "密码"
+    description: "SSH 密码（与私钥二选一）"
+    default_value: ""
+  privateKey:
+    name: "私钥"
+    description: "SSH 私钥（与密码二选一）"
+    default_value: ""
+scriptings:
+  - generic:
+      name: "服务器监控-二合一"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/server-monitor-widget.js"
+      timeout: 30
+widgets:
+  - name: "服务器监控-二合一"
+    script_name: "服务器监控-二合一"
