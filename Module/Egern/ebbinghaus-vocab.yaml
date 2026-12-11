@@ -1,0 +1,58 @@
+name: "艾宾浩斯单词本 · 自定义词卡"
+description: "支持自定义记忆曲线、云端/本地自定义词库与单词卡、有道/FreeDict字典自动补全、桌面轮播提醒与本地打卡翻卡"
+author: "404"
+icon: "book.closed.fill"
+env_schema:
+  WORD_SOURCE:
+    name: "词库来源"
+    description: "GitHub Raw/Gist 链接（支持 | 分隔多个），或直接填单词（逗号/换行分隔）；默认使用仓库示例词库"
+    default_value: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/vocab-sample.json"
+  CURVE_DAYS:
+    name: "记忆曲线（天）"
+    description: "逗号分隔的复习间隔天数，支持小数如 0.5，默认 1,2,4,7,15,30"
+    default_value: "1,2,4,7,15,30"
+  DAILY_NEW:
+    name: "每日新学上限"
+    description: "每天最多引入的新词数量"
+    default_value: "5"
+  DICT_SOURCE:
+    name: "字典词源"
+    description: "auto（有道释义+FreeDict音标例句）/ youdao / freedict"
+    options: ["auto", "youdao", "freedict"]
+    default_value: "auto"
+  WIDGET_STYLE:
+    name: "小组件样式"
+    description: "glass 透明毛玻璃（默认）/ classic 深色卡片"
+    options: ["glass", "classic"]
+    default_value: "glass"
+  SHOW_MEANING:
+    name: "释义显示"
+    description: "full 显示释义（默认）/ mask 遮罩释义自测"
+    options: ["full", "mask"]
+    default_value: "full"
+  NOTIFY_REVIEW:
+    name: "复习提醒通知"
+    description: "有待复习单词时推送系统通知"
+    options: ["true", "false"]
+    default_value: "true"
+  REFRESH_MINUTES:
+    name: "轮播刷新间隔（分钟）"
+    description: "范围 5 ~ 720，默认 30 分钟切换一次词卡"
+    default_value: "30"
+scriptings:
+  - generic:
+      name: "艾宾浩斯单词本"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/ebbinghaus-vocab-widget.js"
+      timeout: 30
+  - http_request:
+      name: "艾宾浩斯单词本-打卡页"
+      match: "^https?://ebbinghaus\\.local/"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/ebbinghaus-vocab-widget.js"
+      timeout: 15
+mitm:
+  hostnames:
+    includes:
+      - ebbinghaus.local
+widgets:
+  - name: "艾宾浩斯单词本"
+    script_name: "艾宾浩斯单词本"
