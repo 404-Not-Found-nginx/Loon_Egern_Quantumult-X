@@ -164,94 +164,149 @@ function analyzeAtom(atoms, bonds, idx){
   });
   return {el:a.e, hyb, desc, dirs, sumOrd, en:(EN[a.e]||2.5)};
 }
-function renderOrbitalCloud(canvasId, infoId, atoms, bonds, idx){
+function renderOrbitalCloud(canvasId, infoId, atoms, bonds, selInput){
   const cv=document.getElementById(canvasId), box=document.getElementById(infoId);
-  if(!cv||!box||idx<0||!atoms[idx])return;
-  const st=analyzeAtom(atoms, bonds, idx);
+  const selList=(Array.isArray(selInput)?selInput:[selInput]).filter(i=>i>=0&&atoms[i]);
+  if(!cv||!box||!selList.length)return;
+  if(selList.length===1){
+    const idx=selList[0], st=analyzeAtom(atoms, bonds, idx);
+    box.style.display='block';
+    const c=cv.getContext('2d'), W=cv.width, H=cv.height;
+    const gw=140, gh=96, off=document.createElement('canvas');
+    off.width=gw; off.height=gh;
+    const octx=off.getContext('2d'), img=octx.createImageData(gw,gh), d=img.data;
+
+    let avgX=0, avgY=0;
+    st.dirs.forEach(dr=>{avgX+=Math.cos(dr.ang); avgY+=Math.sin(dr.ang);});
+    const baseBack=st.dirs.length?Math.atan2(-avgY,-avgX):0;
+    const loneDirs=[];
+    if(st.el==='N' && st.dirs.length<=3) loneDirs.push(baseBack);
+    if((st.el==='O'||st.el==='S') && st.dirs.length<=2){
+      loneDirs.push(baseBack-0.5, baseBack+0.5);
+    }
+    const hasPi=st.dirs.some(dr=>dr.o>=2);
+    const piAng=hasPi?st.dirs.find(dr=>dr.o>=2).ang+Math.PI/2:Math.PI/2;
+
+    for(let py=0;py<gh;py++){
+      for(let px=0;px<gw;px++){
+        const x=((px+0.5)/gw-0.5)*2.5, y=((py+0.5)/gh-0.5)*1.75;
+        const r2=x*x+y*y;
+        let rho=0.85*Math.exp(-4.2*r2);
+        for(const dr of st.dirs){
+          const shift=0.52+Math.max(-0.14,Math.min(0.18,dr.enDiff*0.1));
+          const bx=shift*Math.cos(dr.ang), by=shift*Math.sin(dr.ang);
+          const dx=x-bx, dy=y-by;
+          rho+=0.75*Math.exp(-5.0*(dx*dx+dy*dy));
+        }
+        for(const la of loneDirs){
+          const bx=0.46*Math.cos(la), by=0.46*Math.sin(la);
+          const dx=x-bx, dy=y-by;
+          rho+=0.85*Math.exp(-6.0*(dx*dx+dy*dy));
+        }
+        let psiPi=0;
+        if(hasPi){
+          const ux=Math.cos(piAng), uy=Math.sin(piAng);
+          psiPi=(x*ux+y*uy)*Math.exp(-3.8*r2)*2.2;
+        }
+        const p=(py*gw+px)*4;
+        const dens=Math.min(1, rho*0.85);
+        if(hasPi && Math.abs(psiPi)>0.16){
+          const a=Math.min(235, Math.round(Math.abs(psiPi)*230));
+          if(psiPi>=0){d[p]=88;d[p+1]=166;d[p+2]=255;d[p+3]=a;}
+          else{d[p]=255;d[p+1]=69;d[p+2]=58;d[p+3]=a;}
+        }else if(dens>0.07){
+          d[p]=Math.round(35+dens*215); d[p+1]=Math.round(180+dens*55); d[p+2]=Math.round(220-dens*120); d[p+3]=Math.round(dens*215);
+        }
+      }
+    }
+    octx.putImageData(img,0,0);
+    c.clearRect(0,0,W,H); c.imageSmoothingEnabled=true; c.drawImage(off,0,0,W,H);
+
+    const cx=W/2, cy=H/2, sc=W/2.5;
+    c.strokeStyle='rgba(255,255,255,0.45)'; c.lineWidth=1.5;
+    st.dirs.forEach(dr=>{
+      const tx=cx+Math.cos(dr.ang)*sc*0.88, ty=cy+Math.sin(dr.ang)*sc*0.88;
+      c.beginPath(); c.moveTo(cx,cy); c.lineTo(tx,ty); c.stroke();
+      c.fillStyle='#cbd5e1'; c.font='bold 11px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+      c.fillText(dr.e, tx+Math.cos(dr.ang)*11, ty+Math.sin(dr.ang)*11);
+    });
+    loneDirs.forEach(la=>{
+      const tx=cx+Math.cos(la)*sc*0.58, ty=cy+Math.sin(la)*sc*0.58;
+      c.fillStyle='#ffd60a'; c.font='bold 10px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+      c.fillText('孤对', tx, ty);
+    });
+    c.beginPath(); c.arc(cx,cy,13,0,Math.PI*2); c.fillStyle='#0d1117dd'; c.fill();
+    c.strokeStyle='#58a6ff'; c.lineWidth=1.6; c.stroke();
+    c.fillStyle='#ffffff'; c.font='bold 13px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    c.fillText(st.el, cx, cy);
+    document.getElementById(infoId+'Txt').innerHTML='<b>选中原子：</b>'+st.el+'（#'+(idx+1)+'） · <b>杂化：</b><span style="color:#58a6ff">'+st.hyb+'</span><br><b>成键与轨道：</b>'+st.desc+' · 电负性 '+st.en+'<br><span style="color:#8b949e;font-size:11px">继续点其他原子可多选拼成官能团（再点已选原子可取消）</span>';
+    return;
+  }
+
+  // 多原子（官能团 / 共轭体系）联合高斯电子云叠加
   box.style.display='block';
   const c=cv.getContext('2d'), W=cv.width, H=cv.height;
-  const gw=140, gh=96, off=document.createElement('canvas');
+  const selSet=new Set(selList);
+  let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+  selList.forEach(i=>{const a=atoms[i];if(a.x<minX)minX=a.x;if(a.x>maxX)maxX=a.x;if(a.y<minY)minY=a.y;if(a.y>maxY)maxY=a.y;});
+  const pad=34, spanX=Math.max(20,maxX-minX), spanY=Math.max(20,maxY-minY);
+  const sc=Math.min((W-pad*2)/spanX,(H-pad*2)/spanY);
+  const ox=(W-spanX*sc)/2-minX*sc, oy=(H-spanY*sc)/2-minY*sc;
+  const pts=selList.map(i=>({i, e:atoms[i].e, x:ox+atoms[i].x*sc, y:oy+atoms[i].y*sc, en:EN[atoms[i].e]||2.55, st:analyzeAtom(atoms,bonds,i)}));
+  const ptByIdx={}; pts.forEach(p=>ptByIdx[p.i]=p);
+
+  const gw=150, gh=96, off=document.createElement('canvas');
   off.width=gw; off.height=gh;
   const octx=off.getContext('2d'), img=octx.createImageData(gw,gh), d=img.data;
-
-  // 计算孤对电子/未成键方向（避开已成键方向的反方向）
-  let avgX=0, avgY=0;
-  st.dirs.forEach(dr=>{avgX+=Math.cos(dr.ang); avgY+=Math.sin(dr.ang);});
-  const baseBack=st.dirs.length?Math.atan2(-avgY,-avgX):0;
-  const loneDirs=[];
-  if(st.el==='N' && st.dirs.length<=3) loneDirs.push(baseBack);
-  if((st.el==='O'||st.el==='S') && st.dirs.length<=2){
-    if(st.hyb==='sp²'){loneDirs.push(baseBack-0.55, baseBack+0.55);}
-    else{loneDirs.push(baseBack-0.48, baseBack+0.48);}
-  }
-  const hasPi=st.dirs.some(dr=>dr.o>=2);
-  const piAng=hasPi?st.dirs.find(dr=>dr.o>=2).ang+Math.PI/2:Math.PI/2;
+  const sig2=Math.max(180, Math.min(700, (sc*22)*(sc*22) || 360));
+  const piPairs=[];
+  bonds.forEach(b=>{if(selSet.has(b.a)&&selSet.has(b.b)&&(b.o||1)>=2) piPairs.push([ptByIdx[b.a],ptByIdx[b.b]]);});
 
   for(let py=0;py<gh;py++){
     for(let px=0;px<gw;px++){
-      const x=((px+0.5)/gw-0.5)*2.5, y=((py+0.5)/gh-0.5)*1.75;
-      const r2=x*x+y*y;
-      // 1. 中心核高斯密度
-      let rho=0.85*Math.exp(-4.2*r2);
-      // 2. 各成键方向 σ 杂化电子云（受电负性差偏移）
-      for(const dr of st.dirs){
-        const shift=0.52+Math.max(-0.14,Math.min(0.18,dr.enDiff*0.1));
-        const bx=shift*Math.cos(dr.ang), by=shift*Math.sin(dr.ang);
-        const dx=x-bx, dy=y-by;
-        rho+=0.75*Math.exp(-5.0*(dx*dx+dy*dy));
+      const wx=((px+0.5)/gw)*W, wy=((py+0.5)/gh)*H;
+      let rho=0, piVal=0;
+      for(const pt of pts){
+        const dx=wx-pt.x, dy=wy-pt.y, r2=dx*dx+dy*dy;
+        const w=(pt.en/2.55)*0.9;
+        rho+=w*Math.exp(-r2/sig2);
       }
-      // 3. 孤对电子高密度瓣
-      for(const la of loneDirs){
-        const bx=0.46*Math.cos(la), by=0.46*Math.sin(la);
-        const dx=x-bx, dy=y-by;
-        rho+=0.85*Math.exp(-6.0*(dx*dx+dy*dy));
+      for(const [p1,p2] of piPairs){
+        const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2, dx=p2.x-p1.x, dy=p2.y-p1.y, l=Math.hypot(dx,dy)||1;
+        const nx=-dy/l, ny=dx/l;
+        const u=(wx-mx)*(dx/l)+(wy-my)*(dy/l), v=(wx-mx)*nx+(wy-my)*ny;
+        piVal+=(v/18)*Math.exp(-(u*u/(l*l*0.45)+v*v/260));
       }
-      // 4. π 轨道正负相位波瓣（蓝/红）
-      let psiPi=0;
-      if(hasPi){
-        const ux=Math.cos(piAng), uy=Math.sin(piAng);
-        const proj=x*ux+y*uy;
-        psiPi=proj*Math.exp(-3.8*r2)*2.2;
-      }
-      const p=(py*gw+px)*4;
-      const dens=Math.min(1, rho*0.85);
-      if(hasPi && Math.abs(psiPi)>0.16){
-        const a=Math.min(235, Math.round(Math.abs(psiPi)*230));
-        if(psiPi>=0){d[p]=88;d[p+1]=166;d[p+2]=255;d[p+3]=a;}
+      const p=(py*gw+px)*4, dens=Math.min(1, rho*0.85);
+      if(piPairs.length && Math.abs(piVal)>0.16){
+        const a=Math.min(220, Math.round(Math.abs(piVal)*220));
+        if(piVal>=0){d[p]=88;d[p+1]=166;d[p+2]=255;d[p+3]=a;}
         else{d[p]=255;d[p+1]=69;d[p+2]=58;d[p+3]=a;}
-      }else if(dens>0.07){
-        // 青绿->暖黄->白 高斯电子密度热图
-        d[p]=Math.round(35+dens*215);
-        d[p+1]=Math.round(180+dens*55);
-        d[p+2]=Math.round(220-dens*120);
-        d[p+3]=Math.round(dens*215);
+      }else if(dens>0.06){
+        // 低电负性偏青蓝，高电负性富电子区偏暖橙红
+        d[p]=Math.round(40+dens*215); d[p+1]=Math.round(160+dens*50-Math.max(0,dens-0.65)*180); d[p+2]=Math.round(230-dens*180); d[p+3]=Math.round(dens*225);
       }
     }
   }
   octx.putImageData(img,0,0);
-  c.clearRect(0,0,W,H);
-  c.imageSmoothingEnabled=true;
-  c.drawImage(off,0,0,W,H);
+  c.clearRect(0,0,W,H); c.imageSmoothingEnabled=true; c.drawImage(off,0,0,W,H);
 
-  // 叠加矢量键线方向与原子标识
-  const cx=W/2, cy=H/2, sc=W/2.5;
-  c.strokeStyle='rgba(255,255,255,0.45)'; c.lineWidth=1.5;
-  st.dirs.forEach(dr=>{
-    const tx=cx+Math.cos(dr.ang)*sc*0.88, ty=cy+Math.sin(dr.ang)*sc*0.88;
-    c.beginPath(); c.moveTo(cx,cy); c.lineTo(tx,ty); c.stroke();
-    c.fillStyle='#cbd5e1'; c.font='bold 11px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-    c.fillText(dr.e, tx+Math.cos(dr.ang)*11, ty+Math.sin(dr.ang)*11);
+  // 叠加所选官能团骨架
+  bonds.forEach(b=>{
+    if(!selSet.has(b.a)||!selSet.has(b.b))return;
+    const p=ptByIdx[b.a], q=ptByIdx[b.b], dx=q.x-p.x, dy=q.y-p.y, l=Math.hypot(dx,dy)||1, nx=-dy/l*3, ny=dx/l*3;
+    c.strokeStyle='rgba(255,255,255,0.75)'; c.lineWidth=1.8;
+    const dl=(ox1,oy1)=>{c.beginPath();c.moveTo(p.x+ox1,p.y+oy1);c.lineTo(q.x+ox1,q.y+oy1);c.stroke();};
+    if((b.o||1)===2){dl(nx,ny);dl(-nx,-ny);} else if((b.o||1)===3){dl(0,0);dl(nx*1.3,ny*1.3);dl(-nx*1.3,-ny*1.3);} else dl(0,0);
   });
-  loneDirs.forEach(la=>{
-    const tx=cx+Math.cos(la)*sc*0.58, ty=cy+Math.sin(la)*sc*0.58;
-    c.fillStyle='#ffd60a'; c.font='bold 10px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-    c.fillText('孤对', tx, ty);
+  pts.forEach(pt=>{
+    c.beginPath(); c.arc(pt.x,pt.y,10,0,Math.PI*2); c.fillStyle='#0d1117cc'; c.fill();
+    c.strokeStyle='#58a6ff'; c.lineWidth=1.2; c.stroke();
+    c.fillStyle='#ffffff'; c.font='bold 11px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    c.fillText(pt.e, pt.x, pt.y);
   });
-  c.beginPath(); c.arc(cx,cy,13,0,Math.PI*2); c.fillStyle='#0d1117dd'; c.fill();
-  c.strokeStyle='#58a6ff'; c.lineWidth=1.6; c.stroke();
-  c.fillStyle='#ffffff'; c.font='bold 13px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-  c.fillText(st.el, cx, cy);
-  document.getElementById(infoId+'Txt').innerHTML='<b>选中原子：</b>'+st.el+'（#'+(idx+1)+'） · <b>杂化：</b><span style="color:#58a6ff">'+st.hyb+'</span><br><b>成键与轨道：</b>'+st.desc+' · 电负性 '+st.en+(hasPi?'<br><span style="color:#8b949e;font-size:11px">蓝/红为 π 轨道正负相位 (+ψ/−ψ)，青黄高亮为高斯 σ/孤对电子云密度</span>':'<br><span style="color:#8b949e;font-size:11px">青黄高亮为多中心高斯基函数拟合的 σ 键与孤对电子云密度分布</span>');
+  const summary=pts.map(pt=>pt.e+'('+pt.st.hyb+')').join(' · ');
+  document.getElementById(infoId+'Txt').innerHTML='<b>已选 '+pts.length+' 原子官能团联合电子云：</b><span style="color:#58a6ff">'+summary+'</span><br><span style="color:#8b949e;font-size:11px">暖黄/红为高电负性富电子区，青蓝为骨架电子分布'+(piPairs.length?'；蓝/红波瓣为共轭 π 轨道相位':'')+'</span>';
 }
 `;
 
@@ -282,7 +337,8 @@ function renderOrbitalCloud(canvasId, infoId, atoms, bonds, idx){
     <button class="act" id="b1" onclick="setOrder(1)">单键 —</button>
     <button id="b2" onclick="setOrder(2)">双键 =</button>
     <button id="b3" onclick="setOrder(3)">三键 ≡</button>
-    <button id="inspectBtn" onclick="toggleInspect()">🔍 点原子看轨道</button>
+    <button id="inspectBtn" onclick="toggleInspect()">🔍 多选看官能团</button>
+    <button onclick="inspectAll()">全选电子云</button>
     <button onclick="randMol()">🎲 随机生成</button>
     <button onclick="clearAll()">清空</button>
   </div>
@@ -296,14 +352,15 @@ function renderOrbitalCloud(canvasId, infoId, atoms, bonds, idx){
 <script>
 ${sharedOrbJs}
 const VAL={C:4,N:3,O:2,S:2,F:1,Cl:1}, MASS={C:12.011,H:1.008,N:14.007,O:15.999,S:32.06,F:18.998,Cl:35.45}, COL={C:'#e6edf3',N:'#58a6ff',O:'#ff453a',S:'#ff9f0a',F:'#30d158',Cl:'#30d158'};
-let curE='C', order=1, sel=-1, inspectMode=false, inspectIdx=-1, atoms=[], bonds=[];
+let curE='C', order=1, sel=-1, inspectMode=false, inspectList=[], atoms=[], bonds=[];
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 document.getElementById('elems').onclick=e=>{if(e.target.dataset.e){curE=e.target.dataset.e;inspectMode=false;document.getElementById('inspectBtn').classList.remove('act');document.querySelectorAll('#elems button').forEach(b=>b.classList.toggle('act',b.dataset.e===curE));}};
 function setOrder(o){order=o;inspectMode=false;document.getElementById('inspectBtn').classList.remove('act');[1,2,3].forEach(i=>document.getElementById('b'+i).classList.toggle('act',i===o));}
 function toggleInspect(){inspectMode=!inspectMode;document.getElementById('inspectBtn').classList.toggle('act',inspectMode);sel=-1;draw();}
-function clearAll(){atoms=[];bonds=[];sel=-1;inspectIdx=-1;document.getElementById('orbBox').style.display='none';draw();}
+function inspectAll(){if(!atoms.length)return;inspectMode=true;document.getElementById('inspectBtn').classList.add('act');inspectList=atoms.map((_,i)=>i);draw();renderOrbitalCloud('orbCv','orbBox',atoms,bonds,inspectList);}
+function clearAll(){atoms=[];bonds=[];sel=-1;inspectList=[];document.getElementById('orbBox').style.display='none';draw();}
 function randMol(){
-  atoms=[];bonds=[];sel=-1;inspectIdx=-1;
+  atoms=[];bonds=[];sel=-1;inspectList=[];
   const n=3+Math.floor(Math.random()*5);
   let x=100,y=135;
   for(let i=0;i<n;i++){
@@ -312,29 +369,36 @@ function randMol(){
     atoms.push({e,x:x+i*56,y:y+(i%2? -24:24)});
     if(i>0) bonds.push({a:i-1,b:i,o:(e==='O'&&i===n-1&&Math.random()>0.4)?2:1});
   }
+  if(atoms.length) inspectList=[atoms.length-1];
   draw();
-  if(atoms.length) renderOrbitalCloud('orbCv','orbBox',atoms,bonds,atoms.length-1);
+  if(inspectList.length) renderOrbitalCloud('orbCv','orbBox',atoms,bonds,inspectList);
 }
 cv.onclick=ev=>{
   const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*(cv.width/r.width), y=(ev.clientY-r.top)*(cv.height/r.height);
   const hit=atoms.findIndex(a=>Math.hypot(a.x-x,a.y-y)<22);
   if(inspectMode){
-    if(hit>=0){inspectIdx=hit;draw();renderOrbitalCloud('orbCv','orbBox',atoms,bonds,hit);}
+    if(hit>=0){
+      const p=inspectList.indexOf(hit);
+      if(p>=0) inspectList.splice(p,1); else inspectList.push(hit);
+      draw();
+      if(inspectList.length) renderOrbitalCloud('orbCv','orbBox',atoms,bonds,inspectList);
+      else document.getElementById('orbBox').style.display='none';
+    }
     return;
   }
   if(hit>=0){
-    if(sel===-1){sel=hit;inspectIdx=hit;renderOrbitalCloud('orbCv','orbBox',atoms,bonds,hit);}
+    if(sel===-1){sel=hit;inspectList=[hit];renderOrbitalCloud('orbCv','orbBox',atoms,bonds,inspectList);}
     else if(sel===hit){sel=-1;}
     else{
       const ex=bonds.find(b=>(b.a===sel&&b.b===hit)||(b.a===hit&&b.b===sel));
       if(ex) ex.o=order; else bonds.push({a:sel,b:hit,o:order});
-      inspectIdx=hit; sel=-1; renderOrbitalCloud('orbCv','orbBox',atoms,bonds,hit);
+      inspectList=[hit]; sel=-1; renderOrbitalCloud('orbCv','orbBox',atoms,bonds,inspectList);
     }
   }else{
     atoms.push({e:curE,x,y});
     const ni=atoms.length-1;
     if(sel>=0){bonds.push({a:sel,b:ni,o:order});sel=-1;}
-    inspectIdx=ni; renderOrbitalCloud('orbCv','orbBox',atoms,bonds,ni);
+    inspectList=[ni]; renderOrbitalCloud('orbCv','orbBox',atoms,bonds,inspectList);
   }
   draw();
 };
@@ -351,7 +415,7 @@ function draw(){
     const used=bonds.filter(b=>b.a===i||b.b===i).reduce((s,b)=>s+b.o,0);
     const h=Math.max(0,(VAL[a.e]||0)-used); hTot+=h; counts[a.e]=(counts[a.e]||0)+1;
     ctx.fillStyle='#161b22'; ctx.beginPath(); ctx.arc(a.x,a.y,14,0,Math.PI*2); ctx.fill();
-    if(i===sel||i===inspectIdx){ctx.strokeStyle=i===inspectIdx?'#30d158':'#58a6ff';ctx.lineWidth=2;ctx.stroke();}
+    if(i===sel||inspectList.includes(i)){ctx.strokeStyle=inspectList.includes(i)?'#30d158':'#58a6ff';ctx.lineWidth=2;ctx.stroke();}
     ctx.fillStyle=COL[a.e]; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.fillText(a.e+(h>0?(h===1?'H':'H'+h):''),a.x,a.y);
   });
@@ -392,8 +456,12 @@ randMol();
 </style></head><body><div class="wrap"><div class="card">
   <span class="tag">${esc(mol.cat)}</span>
   <div class="title">${esc(mol.zh)} <span style="font-size:16px;color:#8b949e">${esc(mol.en)}</span></div>
-  <div class="sub">${esc(fmtFormula(mol.f))} · ${esc(mol.mw)} g/mol · <span style="color:#58a6ff">点击图中任意原子查看电子云</span></div>
+  <div class="sub">${esc(fmtFormula(mol.f))} · ${esc(mol.mw)} g/mol · <span style="color:#58a6ff">点选单个或多个原子组成官能团</span></div>
   <canvas id="molCv" width="420" height="240" style="height:210px"></canvas>
+  <div style="display:flex;gap:8px;margin-bottom:10px">
+    <button style="flex:1;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:6px;font-size:12px;font-weight:700" onclick="selectAllAtoms()">全选整分子电子云</button>
+    <button style="flex:1;background:#21262d;color:#8b949e;border:1px solid #30363d;border-radius:8px;padding:6px;font-size:12px;font-weight:700" onclick="clearSelAtoms()">清空重选</button>
+  </div>
   <div class="kv">
     <b>官能团：</b>${esc(mol.grp)}<br>
     <b>物化参数：</b>XLogP ${mol.logp ?? '—'} · TPSA ${mol.tpsa ?? '—'} Å² · ${esc(mol.bp)}<br>
@@ -418,34 +486,45 @@ ATOMS.forEach(a=>{if(a.x<minX)minX=a.x;if(a.x>maxX)maxX=a.x;if(a.y<minY)minY=a.y
 const pad=30, sc=Math.min((cv.width-pad*2)/Math.max(0.5,maxX-minX),(cv.height-pad*2)/Math.max(0.5,maxY-minY));
 const ox=(cv.width-(maxX-minX)*sc)/2-minX*sc, oy=(cv.height-(maxY-minY)*sc)/2-minY*sc;
 const pts=ATOMS.map(a=>({e:a.e,x:ox+a.x*sc,y:oy+a.y*sc}));
-let selIdx=ATOMS.findIndex(a=>a.e!=='C'); if(selIdx<0) selIdx=0;
+let firstIdx=ATOMS.findIndex(a=>a.e!=='C'); if(firstIdx<0) firstIdx=0;
+let selList=[firstIdx];
 function drawMol(){
+  const selSet=new Set(selList);
   ctx.clearRect(0,0,cv.width,cv.height);
   BONDS.forEach(b=>{
     const p=pts[b.a], q=pts[b.b], dx=q.x-p.x, dy=q.y-p.y, l=Math.hypot(dx,dy)||1, nx=-dy/l*3.2, ny=dx/l*3.2;
-    ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=2;
+    ctx.strokeStyle=(selSet.has(b.a)&&selSet.has(b.b))?'#58a6ff':'#cbd5e1'; ctx.lineWidth=(selSet.has(b.a)&&selSet.has(b.b))?2.6:2;
     const dl=(px,py)=>{ctx.beginPath();ctx.moveTo(p.x+px,p.y+py);ctx.lineTo(q.x+px,q.y+py);ctx.stroke();};
     if(b.o===2){dl(nx,ny);dl(-nx,-ny);} else if(b.o===3){dl(0,0);dl(nx*1.3,ny*1.3);dl(-nx*1.3,-ny*1.3);} else dl(0,0);
   });
   pts.forEach((p,i)=>{
-    if(i===selIdx){ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.fillStyle='#1f6feb44';ctx.fill();ctx.strokeStyle='#58a6ff';ctx.lineWidth=1.8;ctx.stroke();}
+    const isSel=selSet.has(i);
+    if(isSel){ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.fillStyle='#1f6feb44';ctx.fill();ctx.strokeStyle='#58a6ff';ctx.lineWidth=1.8;ctx.stroke();}
     if(p.e!=='C'){
       ctx.beginPath();ctx.arc(p.x,p.y,9,0,Math.PI*2);ctx.fillStyle='#0d1117';ctx.fill();
       ctx.fillStyle=COL[p.e]||'#e6edf3';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText(p.e,p.x,p.y);
-    }else if(i===selIdx){
+    }else if(isSel){
       ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fillStyle='#58a6ff';ctx.fill();
     }
   });
 }
+function selectAllAtoms(){selList=pts.map((_,i)=>i);drawMol();renderOrbitalCloud('orbCv','orbBox',pts,BONDS,selList);}
+function clearSelAtoms(){selList=[];drawMol();document.getElementById('orbBox').style.display='none';}
 cv.onclick=ev=>{
   const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*(cv.width/r.width), y=(ev.clientY-r.top)*(cv.height/r.height);
   let best=-1, bestD=26;
   pts.forEach((p,i)=>{const d=Math.hypot(p.x-x,p.y-y);if(d<bestD){bestD=d;best=i;}});
-  if(best>=0){selIdx=best;drawMol();renderOrbitalCloud('orbCv','orbBox',pts,BONDS,best);}
+  if(best>=0){
+    const pos=selList.indexOf(best);
+    if(pos>=0) selList.splice(pos,1); else selList.push(best);
+    drawMol();
+    if(selList.length) renderOrbitalCloud('orbCv','orbBox',pts,BONDS,selList);
+    else document.getElementById('orbBox').style.display='none';
+  }
 };
 drawMol();
-if(pts.length) renderOrbitalCloud('orbCv','orbBox',pts,BONDS,selIdx);
+if(pts.length) renderOrbitalCloud('orbCv','orbBox',pts,BONDS,selList);
 </script></body></html>`;
   return ctx.respond({ status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html });
 }
