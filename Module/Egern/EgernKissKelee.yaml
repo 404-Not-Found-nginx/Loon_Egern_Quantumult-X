@@ -1,0 +1,14 @@
+name: Kelee 插件中心跳 Egern
+description: 将 hub.kelee.one 的 loon:// 安装链接自动替换为 Egern 一键导入
+
+mitm:
+  hostnames:
+    includes:
+      - hub.kelee.one
+
+body_rewrites:
+  - response_regex:
+      match: ^https://hub\.kelee\.one/list\.json
+      find: loon://import\?plugin=
+      replace: egern:/modules/new?url=
+      disabled: false
