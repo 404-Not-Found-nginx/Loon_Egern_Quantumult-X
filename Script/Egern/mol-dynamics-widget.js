@@ -71,12 +71,60 @@ const CASES = [
     bonds: [[1, 2, 2], [1, 3, 1], [1, 4, 1]],
     dashed: [[0, 1, '107°进攻']],
   },
+  {
+    kind: 'ts',
+    title: 'E2 反式共平面消除过渡态',
+    sub: 'HO⁻ + CH₃CH₂Br → CH₂=CH₂ + H₂O + Br⁻',
+    energy: '活化能 Ea ≈ +88 kJ/mol · 协同一步消除',
+    note: '碱在反式共平面 (180°) 夺取 β-H，C-H 断裂、C=C π 键形成与 C-Br 离去同步进行',
+    atoms: [
+      { e: 'O', x: 40, y: 32, q: 'δ⁻' }, { e: 'H', x: 74, y: 44, q: 'δ⁺' }, { e: 'C', x: 98, y: 62 }, { e: 'C', x: 134, y: 62 }, { e: 'Br', x: 168, y: 86, q: 'δ⁻' },
+    ],
+    bonds: [[2, 3, 1]],
+    dashed: [[0, 1, 'O···H'], [1, 2, 'H···C'], [3, 4, 'C···Br']],
+  },
+  {
+    kind: 'ts',
+    title: 'Diels-Alder [4+2] 周环过渡态',
+    sub: '1,3-丁二烯 + 乙烯 → 环己烯',
+    energy: '活化能 Ea ≈ +105 kJ/mol · 6π 芳香性过渡态',
+    note: '4π 双烯体与 2π 亲双烯体经六元环状过渡态协同闭环，符合轨道对称守恒',
+    atoms: [
+      { e: 'C', x: 76, y: 28 }, { e: 'C', x: 48, y: 50 }, { e: 'C', x: 48, y: 78 }, { e: 'C', x: 76, y: 96 }, { e: 'C', x: 148, y: 40 }, { e: 'C', x: 148, y: 84 },
+    ],
+    bonds: [[0, 1, 1], [1, 2, 1], [2, 3, 1], [4, 5, 1]],
+    dashed: [[0, 4, 'σ成键'], [3, 5, 'σ成键']],
+  },
+  {
+    kind: 'ts',
+    title: '芳环亲电取代 SEAr 过渡态',
+    sub: 'C₆H₆ + NO₂⁺ → [C₆H₆···NO₂]⁺‡ → C₆H₅NO₂ + H⁺',
+    energy: '活化能 Ea ≈ +72 kJ/mol · Wheland σ-络合物',
+    note: '亲电试剂 NO₂⁺ 进攻苯环 π 体系，经去芳构化 σ-络合物过渡态后脱质子恢复芳香性',
+    atoms: [
+      { e: 'C', x: 76, y: 32 }, { e: 'C', x: 108, y: 32 }, { e: 'C', x: 124, y: 58, q: 'δ⁺' }, { e: 'C', x: 108, y: 84 }, { e: 'C', x: 76, y: 84 }, { e: 'C', x: 60, y: 58 }, { e: 'N', x: 164, y: 40, q: '+' }, { e: 'H', x: 158, y: 78 },
+    ],
+    bonds: [[0, 1, 1], [1, 2, 1], [2, 3, 1], [3, 4, 1], [4, 5, 1], [5, 0, 1]],
+    dashed: [[2, 6, 'C···N'], [2, 7, 'C···H']],
+  },
+  {
+    kind: 'ts',
+    title: 'Claisen [3,3]-σ 迁移过渡态',
+    sub: '烯丙基乙烯基醚 → γ,δ-不饱和羰基化合物',
+    energy: '活化能 Ea ≈ +128 kJ/mol · 椅式六元环 TS',
+    note: 'C1-C6 成键与 C3-O4 断键经椅式六元环协同完成，同步构建 C=O 双键',
+    atoms: [
+      { e: 'O', x: 74, y: 34, q: 'δ⁻' }, { e: 'C', x: 118, y: 30 }, { e: 'C', x: 150, y: 56 }, { e: 'C', x: 128, y: 86 }, { e: 'C', x: 82, y: 86 }, { e: 'C', x: 54, y: 58 },
+    ],
+    bonds: [[0, 1, 1], [1, 2, 1], [3, 4, 1], [4, 5, 1]],
+    dashed: [[2, 3, 'C···C成键'], [0, 5, 'O···C断键']],
+  },
 ];
 
 function atomCol(e) {
   if (e === 'O') return '#FF453A';
   if (e === 'N') return '#58A6FF';
-  if (e === 'Cl' || e === 'F') return '#30D158';
+  if (e === 'Cl' || e === 'F' || e === 'Br') return '#30D158';
   if (e === 'H') return '#CBD5E1';
   return '#94A3B8';
 }
@@ -168,6 +216,10 @@ async function handleHttpRequest(ctx) {
       <select id="rxn" onchange="drawTs()">
         <option value="sn2">SN2 亲核取代：HO⁻ + CH₃Cl → CH₃OH + Cl⁻</option>
         <option value="add">亲核加成：NH₃ + CH₂=O → H₃N⁺-CH₂-O⁻</option>
+        <option value="e2">E2 反式消除：HO⁻ + CH₃CH₂Br → CH₂=CH₂ + H₂O + Br⁻</option>
+        <option value="da">Diels-Alder [4+2]：1,3-丁二烯 + 乙烯 → 环己烯</option>
+        <option value="sear">芳环亲电取代 SEAr：C₆H₆ + NO₂⁺ → C₆H₅NO₂ + H⁺</option>
+        <option value="claisen">Claisen [3,3]-σ 重排：烯丙基乙烯基醚 → 戊烯醛</option>
       </select>
       <button onclick="togglePlay()" id="playBtn">▶ 自动演示</button>
     </div>
@@ -321,6 +373,56 @@ function drawTs(){
     pts.forEach(p=>{ctxTs.beginPath();ctxTs.arc(p.x,p.y,15,0,Math.PI*2);ctxTs.fillStyle='#161b22';ctxTs.fill();ctxTs.strokeStyle=p.c;ctxTs.lineWidth=1.8;ctxTs.stroke();ctxTs.fillStyle=p.c;ctxTs.font='bold 12px sans-serif';ctxTs.textAlign='center';ctxTs.textBaseline='middle';ctxTs.fillText(p.e,p.x,p.y);});
     if(xi>0.38&&xi<0.62){ctxTs.fillStyle='#ffd60a';ctxTs.font='bold 13px sans-serif';ctxTs.fillText('[H₃N···CH₂=O] ‡ 过渡态（π键打开）',cx,24);}
     document.getElementById('tsDesc').textContent=xi<0.35?'反应物阶段：NH₃ 孤对电子沿 107° 角逼近羰基碳':(xi>0.65?'产物阶段：C=O 双键打开为 C−O⁻，形成四面体加成物':'过渡态峰值：C=O π 键部分打开，C−N 键部分形成');
+  }
+
+  if(rxn==='e2'){
+    const hx=cx-54-xi*24, hy=cy-42-xi*14, ox=cx-125+xi*36, oy=cy-58+xi*4, brx=cx+66+xi*66, bry=cy+34+xi*30;
+    const pts=[{e:'HO⁻',x:ox,y:oy,c:'#ff453a'},{e:'H',x:hx,y:hy,c:'#e6edf3'},{e:'Cβ',x:cx-26,y:cy,c:'#94a3b8'},{e:'Cα',x:cx+32,y:cy,c:'#94a3b8'},{e:'Br',x:brx,y:bry,c:'#30d158'}];
+    const dB=(p,q,dash,a,off=0)=>{ctxTs.save();ctxTs.globalAlpha=a;ctxTs.strokeStyle=dash?'#ffd60a':'#cbd5e1';ctxTs.lineWidth=2.4;if(dash)ctxTs.setLineDash([5,4]);ctxTs.beginPath();ctxTs.moveTo(p.x,p.y+off);ctxTs.lineTo(q.x,q.y+off);ctxTs.stroke();ctxTs.restore();};
+    dB(pts[2],pts[3],false,1,-3);
+    if(xi>0.15) dB(pts[2],pts[3],xi<0.7,Math.min(1,xi*1.2),4);
+    dB(pts[0],pts[1],xi<0.75,Math.min(1,0.2+xi*0.9));
+    dB(pts[1],pts[2],xi>0.25,Math.min(1,1.1-xi*0.9));
+    dB(pts[3],pts[4],xi>0.25,Math.min(1,1.1-xi*0.9));
+    pts.forEach(p=>{ctxTs.beginPath();ctxTs.arc(p.x,p.y,15,0,Math.PI*2);ctxTs.fillStyle='#161b22';ctxTs.fill();ctxTs.strokeStyle=p.c;ctxTs.lineWidth=1.8;ctxTs.stroke();ctxTs.fillStyle=p.c;ctxTs.font='bold 12px sans-serif';ctxTs.textAlign='center';ctxTs.textBaseline='middle';ctxTs.fillText(p.e,p.x,p.y);});
+    if(xi>0.38&&xi<0.62){ctxTs.fillStyle='#ffd60a';ctxTs.font='bold 13px sans-serif';ctxTs.textAlign='center';ctxTs.fillText('[HO···H···CH₂=CH₂···Br]⁻ ‡（反式共平面）',cx,24);}
+    document.getElementById('tsDesc').textContent=xi<0.35?'反应物阶段：HO⁻ 从反式共平面 (180°) 接近 β-H':(xi>0.65?'产物阶段：生成 CH₂=CH₂ 双键，H₂O 与 Br⁻ 离去':'过渡态峰值：C-H 与 C-Br 同步半断裂，C=C π 键部分生成');
+  }else if(rxn==='da'){
+    const dx=xi*28, rx=cx+96-xi*46;
+    const pts=[{e:'C1',x:cx-36+dx*0.3,y:cy-44,c:'#94a3b8'},{e:'C2',x:cx-82+dx*0.4,y:cy-22,c:'#94a3b8'},{e:'C3',x:cx-82+dx*0.4,y:cy+22,c:'#94a3b8'},{e:'C4',x:cx-36+dx*0.3,y:cy+44,c:'#94a3b8'},{e:'C5',x:rx,y:cy-30,c:'#58a6ff'},{e:'C6',x:rx,y:cy+30,c:'#58a6ff'}];
+    const dB=(p,q,dash,a,ox=0,oy=0)=>{ctxTs.save();ctxTs.globalAlpha=a;ctxTs.strokeStyle=dash?'#ffd60a':'#cbd5e1';ctxTs.lineWidth=2.3;if(dash)ctxTs.setLineDash([5,4]);ctxTs.beginPath();ctxTs.moveTo(p.x+ox,p.y+oy);ctxTs.lineTo(q.x+ox,q.y+oy);ctxTs.stroke();ctxTs.restore();};
+    dB(pts[0],pts[1],false,1); dB(pts[1],pts[2],false,1); dB(pts[2],pts[3],false,1); dB(pts[4],pts[5],false,1);
+    if(xi<0.85){dB(pts[0],pts[1],false,1-xi,2,4); dB(pts[2],pts[3],false,1-xi,2,-4); dB(pts[4],pts[5],false,1-xi,5,0);}
+    if(xi>0.2) dB(pts[1],pts[2],xi<0.75,xi,4,0);
+    dB(pts[0],pts[4],xi<0.75,Math.min(1,0.18+xi*0.95));
+    dB(pts[3],pts[5],xi<0.75,Math.min(1,0.18+xi*0.95));
+    pts.forEach(p=>{ctxTs.beginPath();ctxTs.arc(p.x,p.y,14,0,Math.PI*2);ctxTs.fillStyle='#161b22';ctxTs.fill();ctxTs.strokeStyle=p.c;ctxTs.lineWidth=1.8;ctxTs.stroke();ctxTs.fillStyle=p.c;ctxTs.font='bold 11px sans-serif';ctxTs.textAlign='center';ctxTs.textBaseline='middle';ctxTs.fillText(p.e,p.x,p.y);});
+    if(xi>0.38&&xi<0.62){ctxTs.fillStyle='#ffd60a';ctxTs.font='bold 13px sans-serif';ctxTs.textAlign='center';ctxTs.fillText('[4+2] 6π 芳香性环状过渡态 ‡（协同闭环）',cx,24);}
+    document.getElementById('tsDesc').textContent=xi<0.35?'反应物阶段：4π 顺式丁二烯与 2π 乙烯同面逼近':(xi>0.65?'产物阶段：两条新 σ 键形成，环己烯关环完成':'过渡态峰值：6 个 π 电子在六元环内离域，符合芳香性过渡态');
+  }else if(rxn==='sear'){
+    const bx=cx-48, r=44, nx=bx+r+95-xi*58, ny=cy-28+xi*10, hx=bx+r+34+xi*66, hy=cy+24+xi*26;
+    const ring=[]; for(let i=0;i<6;i++){const a=-Math.PI/2+i*Math.PI/3; ring.push({e:i===1?'C⁺':'C',x:bx+r*Math.cos(a),y:cy+r*Math.sin(a),c:i===1?'#ffd60a':'#94a3b8'});}
+    ring.forEach((p,i)=>{const q=ring[(i+1)%6];ctxTs.strokeStyle='#cbd5e1';ctxTs.lineWidth=2.2;ctxTs.beginPath();ctxTs.moveTo(p.x,p.y);ctxTs.lineTo(q.x,q.y);ctxTs.stroke();});
+    const aromAlpha=Math.max(0.25,Math.abs(xi-0.5)*2);
+    ctxTs.save();ctxTs.globalAlpha=aromAlpha;ctxTs.strokeStyle='#58a6ff';ctxTs.lineWidth=2;ctxTs.setLineDash([4,4]);ctxTs.beginPath();ctxTs.arc(bx,cy,r*0.58,0,Math.PI*2);ctxTs.stroke();ctxTs.restore();
+    const atk=ring[1], nPt={e:'NO₂',x:nx,y:ny,c:'#58a6ff'}, hPt={e:'H',x:hx,y:hy,c:'#e6edf3'};
+    const dB=(p,q,dash,a)=>{ctxTs.save();ctxTs.globalAlpha=a;ctxTs.strokeStyle=dash?'#ffd60a':'#cbd5e1';ctxTs.lineWidth=2.3;if(dash)ctxTs.setLineDash([5,4]);ctxTs.beginPath();ctxTs.moveTo(p.x,p.y);ctxTs.lineTo(q.x,q.y);ctxTs.stroke();ctxTs.restore();};
+    dB(atk,nPt,xi<0.7,Math.min(1,0.2+xi*0.9));
+    dB(atk,hPt,xi>0.35,Math.min(1,1.15-xi*0.95));
+    [...ring,nPt,hPt].forEach(p=>{ctxTs.beginPath();ctxTs.arc(p.x,p.y,13,0,Math.PI*2);ctxTs.fillStyle='#161b22';ctxTs.fill();ctxTs.strokeStyle=p.c;ctxTs.lineWidth=1.7;ctxTs.stroke();ctxTs.fillStyle=p.c;ctxTs.font='bold 11px sans-serif';ctxTs.textAlign='center';ctxTs.textBaseline='middle';ctxTs.fillText(p.e,p.x,p.y);});
+    if(xi>0.38&&xi<0.62){ctxTs.fillStyle='#ffd60a';ctxTs.font='bold 13px sans-serif';ctxTs.textAlign='center';ctxTs.fillText('[C₆H₆···NO₂]⁺ ‡ Wheland σ-络合物过渡态',cx,24);}
+    document.getElementById('tsDesc').textContent=xi<0.35?'反应物阶段：亲电试剂 NO₂⁺ 进攻苯环富电子 π 体系':(xi>0.65?'产物阶段：脱除质子 H⁺，芳环恢复 6π 芳香性，生成硝基苯':'过渡态峰值：亲电碳变为 sp³ 杂化，形成缺电子 Wheland σ-络合物');
+  }else if(rxn==='claisen'){
+    const pts=[{e:'O4',x:cx-46,y:cy-42,c:'#ff453a'},{e:'C5',x:cx+24,y:cy-48,c:'#94a3b8'},{e:'C6',x:cx+78,y:cy-8,c:'#94a3b8'},{e:'C1',x:cx+44,y:cy+46,c:'#94a3b8'},{e:'C2',x:cx-28,y:cy+46,c:'#94a3b8'},{e:'C3',x:cx-76,y:cy+2,c:'#94a3b8'}];
+    const dB=(p,q,dash,a,ox=0,oy=0)=>{ctxTs.save();ctxTs.globalAlpha=a;ctxTs.strokeStyle=dash?'#ffd60a':'#cbd5e1';ctxTs.lineWidth=2.3;if(dash)ctxTs.setLineDash([5,4]);ctxTs.beginPath();ctxTs.moveTo(p.x+ox,p.y+oy);ctxTs.lineTo(q.x+ox,q.y+oy);ctxTs.stroke();ctxTs.restore();};
+    dB(pts[0],pts[1],false,1); dB(pts[1],pts[2],false,1); dB(pts[3],pts[4],false,1); dB(pts[4],pts[5],false,1);
+    if(xi<0.85){dB(pts[1],pts[2],false,1-xi,-3,4); dB(pts[3],pts[4],false,1-xi,0,-5);}
+    if(xi>0.15){dB(pts[0],pts[1],xi<0.7,xi,0,5); dB(pts[4],pts[5],xi<0.7,xi,4,-3);}
+    dB(pts[2],pts[3],xi<0.75,Math.min(1,0.2+xi*0.9));
+    dB(pts[0],pts[5],xi>0.25,Math.min(1,1.1-xi*0.9));
+    pts.forEach(p=>{ctxTs.beginPath();ctxTs.arc(p.x,p.y,14,0,Math.PI*2);ctxTs.fillStyle='#161b22';ctxTs.fill();ctxTs.strokeStyle=p.c;ctxTs.lineWidth=1.8;ctxTs.stroke();ctxTs.fillStyle=p.c;ctxTs.font='bold 11px sans-serif';ctxTs.textAlign='center';ctxTs.textBaseline='middle';ctxTs.fillText(p.e,p.x,p.y);});
+    if(xi>0.38&&xi<0.62){ctxTs.fillStyle='#ffd60a';ctxTs.font='bold 13px sans-serif';ctxTs.textAlign='center';ctxTs.fillText('Claisen [3,3]-σ 椅式六元环过渡态 ‡',cx,24);}
+    document.getElementById('tsDesc').textContent=xi<0.35?'反应物阶段：烯丙基乙烯基醚折叠为椅式构象':(xi>0.65?'产物阶段：C1-C6 成键完成，O4=C5 形成羰基双键':'过渡态峰值：C1-C6 形成与 O4-C3 断裂经 6 电子协同重排同步发生');
   }
 
   // 反应势能剖面曲线
