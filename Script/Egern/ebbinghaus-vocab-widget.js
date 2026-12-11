@@ -78,7 +78,7 @@ function parseVocabText(text) {
 
 async function loadVocabList(ctx, forceRemote = false) {
   const rawSource = String(ctx.env?.WORD_SOURCE || '').trim()
-    || 'https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Vocab/vocab-sample.json';
+    || 'https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/vocab-sample.json';
 
   const parts = rawSource.split(/[|\n]+/).map(s => s.trim()).filter(Boolean);
   const urls = parts.filter(p => /^https?:\/\//i.test(p));
