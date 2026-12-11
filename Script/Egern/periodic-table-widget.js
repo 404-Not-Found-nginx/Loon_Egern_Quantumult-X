@@ -57,50 +57,71 @@ function bohrSvg(el, size, accent) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-// 高斯型基函数 (GTO) 2D 波函数切片：按 s / p / d / f 轨道对称性渲染正负波瓣
+// 平滑矢量版 2D 原子轨道波函数切片：按 s / p / d / f 对称性绘制多层等值波瓣 + 节面 + 相位标注
 function orbitalSvg(el, size, accent) {
-  const N = 26;
-  const cell = size / N;
   const blk = String(el.blk || 's').toLowerCase();
+  const c = size / 2;
+  const rMax = size * 0.41;
   const parts = [];
-  let maxAbs = 0.0001;
-  const grid = [];
+  const blue = '#58A6FF';
+  const red = '#FF453A';
 
-  for (let iy = 0; iy < N; iy += 1) {
-    for (let ix = 0; ix < N; ix += 1) {
-      const x = ((ix + 0.5) / N) * 2 - 1;
-      const y = ((iy + 0.5) / N) * 2 - 1;
-      const r2 = x * x + y * y;
-      const r = Math.sqrt(r2);
-      const env = Math.exp(-3.4 * r2);
-      let psi = 0;
-      if (blk === 's') {
-        psi = (1 - 1.6 * r2) * Math.exp(-2.8 * r2);
-      } else if (blk === 'p') {
-        psi = x * env * 2.2;
-      } else if (blk === 'd') {
-        psi = (x * y) * Math.exp(-4.0 * r2) * 5.0;
-      } else {
-        // f 轨道三叶六瓣对称性: x*(x^2 - 3y^2)
-        psi = x * (x * x - 3 * y * y) * Math.exp(-4.5 * r2) * 8.0;
+  // 外圈参考框与坐标轴（节面示意）
+  parts.push(`<circle cx="${c}" cy="${c}" r="${(rMax + 3).toFixed(1)}" fill="none" stroke="#8E8E93" stroke-opacity="0.22" stroke-width="0.8"/>`);
+
+  if (blk === 's') {
+    // s 轨道：球对称径向节面同心层
+    const layers = [
+      { r: rMax * 0.96, col: blue, op: 0.22 },
+      { r: rMax * 0.72, col: blue, op: 0.36 },
+      { r: rMax * 0.44, col: red,  op: 0.45 },
+      { r: rMax * 0.20, col: red,  op: 0.78 },
+    ];
+    for (const l of layers) {
+      parts.push(`<circle cx="${c}" cy="${c}" r="${l.r.toFixed(1)}" fill="${l.col}" fill-opacity="${l.op}" stroke="${l.col}" stroke-opacity="0.5" stroke-width="0.7"/>`);
+    }
+    parts.push(`<circle cx="${c}" cy="${c}" r="${(rMax * 0.52).toFixed(1)}" fill="none" stroke="#E6EDF3" stroke-opacity="0.45" stroke-dasharray="2,2" stroke-width="0.7"/>`);
+  } else {
+    const lobeCount = blk === 'p' ? 2 : (blk === 'd' ? 4 : 6);
+    const petalLen = rMax * (lobeCount === 2 ? 0.92 : 0.94);
+    const petalW = lobeCount === 2 ? rMax * 0.56 : (lobeCount === 4 ? rMax * 0.38 : rMax * 0.26);
+
+    // 节面虚线
+    for (let k = 0; k < lobeCount / 2; k += 1) {
+      const ang = (Math.PI * k) / (lobeCount / 2) + (lobeCount === 2 ? Math.PI / 2 : 0);
+      const x1 = c + (rMax + 2) * Math.cos(ang);
+      const y1 = c + (rMax + 2) * Math.sin(ang);
+      const x2 = c - (rMax + 2) * Math.cos(ang);
+      const y2 = c - (rMax + 2) * Math.sin(ang);
+      parts.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#8E8E93" stroke-opacity="0.35" stroke-dasharray="2,2" stroke-width="0.7"/>`);
+    }
+
+    // 3 层高斯等值波瓣（由外向内叠加）
+    for (let i = 0; i < lobeCount; i += 1) {
+      const deg = (360 / lobeCount) * i + (lobeCount === 4 ? 45 : 0);
+      const isPos = i % 2 === 0;
+      const col = isPos ? blue : red;
+      for (const [scale, op] of [[1.0, 0.24], [0.74, 0.42], [0.48, 0.65]]) {
+        const L = petalLen * scale;
+        const W = petalW * scale;
+        const path = `M 0 0 C ${(W * 0.9).toFixed(1)} ${(-L * 0.38).toFixed(1)}, ${(W * 0.85).toFixed(1)} ${(-L * 0.95).toFixed(1)}, 0 ${(-L).toFixed(1)} C ${(-W * 0.85).toFixed(1)} ${(-L * 0.95).toFixed(1)}, ${(-W * 0.9).toFixed(1)} ${(-L * 0.38).toFixed(1)}, 0 0 Z`;
+        parts.push(`<path d="${path}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-opacity="${scale === 1 ? '0.65' : '0'}" stroke-width="0.7" transform="translate(${c},${c}) rotate(${deg})"/>`);
       }
-      if (r > 0.96) psi = 0;
-      if (Math.abs(psi) > maxAbs) maxAbs = Math.abs(psi);
-      grid.push({ ix, iy, psi });
+      // 相位符号 + / -
+      const rad = ((deg - 90) * Math.PI) / 180;
+      const lx = c + petalLen * 0.66 * Math.cos(rad);
+      const ly = c + petalLen * 0.66 * Math.sin(rad) + 3;
+      parts.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-family="-apple-system,sans-serif" font-weight="800" font-size="${Math.max(8, size * 0.08).toFixed(1)}" fill="#FFFFFF" fill-opacity="0.88">${isPos ? '+' : '−'}</text>`);
     }
   }
 
-  for (const g of grid) {
-    const norm = Math.abs(g.psi) / maxAbs;
-    if (norm < 0.08) continue;
-    const color = g.psi >= 0 ? '#58A6FF' : '#FF453A';
-    const op = Math.min(0.92, norm * 0.95).toFixed(2);
-    parts.push(`<rect x="${(g.ix * cell).toFixed(1)}" y="${(g.iy * cell).toFixed(1)}" width="${(cell + 0.35).toFixed(1)}" height="${(cell + 0.35).toFixed(1)}" fill="${color}" fill-opacity="${op}"/>`);
-  }
+  // 中心核点与底部图例
+  parts.push(`<circle cx="${c}" cy="${c}" r="2.3" fill="#FFFFFF" fill-opacity="0.9"/>`);
+  const fz = Math.max(7.5, size * 0.075).toFixed(1);
+  parts.push(`<text x="4" y="${(size - 3).toFixed(1)}" font-family="-apple-system,sans-serif" font-weight="700" font-size="${fz}" fill="${blue}">+ψ</text>`);
+  parts.push(`<text x="${(Number(fz) * 2.1).toFixed(1)}" y="${(size - 3).toFixed(1)}" font-family="-apple-system,sans-serif" font-weight="700" font-size="${fz}" fill="${red}">−ψ</text>`);
+  parts.push(`<text x="${(size - 3).toFixed(1)}" y="${(size - 3).toFixed(1)}" text-anchor="end" font-family="-apple-system,sans-serif" font-weight="700" font-size="${fz}" fill="${accent}">${el.s}·${blk}轨道</text>`);
 
-  const c = size / 2;
-  parts.push(`<circle cx="${c}" cy="${c}" r="${(size * 0.47).toFixed(1)}" fill="none" stroke="#8E8E93" stroke-opacity="0.25" stroke-width="0.8"/>`);
-  parts.push(`<text x="${(size - 4).toFixed(1)}" y="${(size - 4).toFixed(1)}" text-anchor="end" font-family="-apple-system,sans-serif" font-weight="700" font-size="${Math.max(8, size * 0.09).toFixed(1)}" fill="${accent}">${el.s} · ${blk}轨道</text>`);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${parts.join('')}</svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
@@ -203,7 +224,7 @@ export default async function (ctx) {
   }
 
   const mkKv = (k, v, valColor = C.text, maxLines = 1) => ({
-    type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
+    type: 'stack', direction: 'row', alignItems: maxLines > 1 ? 'start' : 'center', gap: 4,
     children: [
       { type: 'text', text: k, font: { size: 10, weight: 'semibold' }, textColor: C.sub, maxLines: 1 },
       { type: 'text', text: v || '—', font: { size: 10, weight: 'medium' }, textColor: valColor, maxLines, minScale: 0.72, flex: 1 },
@@ -280,7 +301,7 @@ export default async function (ctx) {
                 mkKv('稳态构型', el.stable, C.text, 2),
                 mkKv('典型激发', el.exc, accent, 2),
                 mkKv('晶体/磁', `${el.cry} · ${el.mag}`, C.text),
-                ...(el.disc ? [mkKv('发现历史', el.disc, C.sub)] : []),
+                ...(el.disc ? [mkKv('发现历史', el.disc, C.sub, 2)] : []),
               ],
             },
             { type: 'image', src: svg, width: 134, height: 134 },
