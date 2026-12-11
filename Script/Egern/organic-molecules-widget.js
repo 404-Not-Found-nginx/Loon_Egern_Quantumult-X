@@ -226,13 +226,13 @@ function draw(){
 }
 randMol();
 </script></body></html>`;
-    return { response: { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: builderHtml } };
+    return ctx.respond({ status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: builderHtml });
   }
 
   const list = await loadMolecules(ctx);
   const mol = pickMolecule(list, ctx.env, 5, true);
   if (!mol) {
-    return { response: { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: '<h3>分子库为空</h3>' } };
+    return ctx.respond({ status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: '<h3>分子库为空</h3>' });
   }
   const svgUri = moleculeSvg(mol, 340, 210);
   const html = `<!doctype html>
@@ -265,7 +265,7 @@ randMol();
     <a class="btn" href="http://example.com/molecule/builder">🧪 手捏分子</a>
   </div>
 </div></div></body></html>`;
-  return { response: { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html } };
+  return ctx.respond({ status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html });
 }
 
 async function handleWidget(ctx) {

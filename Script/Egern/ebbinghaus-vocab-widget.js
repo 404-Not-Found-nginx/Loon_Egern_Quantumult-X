@@ -472,13 +472,11 @@ async function handleHttpRequest(ctx) {
   <div class="foot"><span>曲线：${escapeHtml(q.curve.join(' / '))} 天</span><a class="link" href="http://example.com/vocab/sync">同步云端词库 ↻</a></div>
 </div></body></html>`;
 
-  return {
-    response: {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      body: html,
-    },
-  };
+  return ctx.respond({
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    body: html,
+  });
 }
 
 async function handleWidget(ctx) {
