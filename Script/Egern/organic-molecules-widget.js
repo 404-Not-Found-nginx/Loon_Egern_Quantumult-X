@@ -2,7 +2,7 @@
  * Egern 随机有机小分子图鉴 · 2D 键线式 SVG + 本地手捏分子网页玩具
  *
  * 数据：Data/Egern/Modules/organic-molecules.json（PubChem 真实 2D 坐标与物化性质）
- * 交互：http://molecule.local/random（随机图鉴） & http://molecule.local/builder（手捏分子拼装器）
+ * 交互：http://example.com/molecule/random（随机图鉴） & http://example.com/molecule/builder（手捏分子拼装器）
  */
 
 const STORE_MOL = 'eg_organic_molecules_v1';
@@ -130,7 +130,7 @@ function esc(s) {
 
 async function handleHttpRequest(ctx) {
   const rawUrl = String(ctx.request?.url || '');
-  const path = rawUrl.replace(/^https?:\/\/[^/]+/i, '').split('?')[0] || '/';
+  const path = rawUrl.replace(/^https?:\/\/[^/]+(?:\/molecule)?/i, '').split('?')[0] || '/';
 
   if (path.startsWith('/builder')) {
     const builderHtml = `<!doctype html>
@@ -148,7 +148,7 @@ async function handleHttpRequest(ctx) {
   a{color:#58a6ff;text-decoration:none}
 </style></head><body><div class="wrap">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-    <strong>🧪 手捏有机小分子</strong><a href="http://molecule.local/random">← 随机图鉴</a>
+    <strong>🧪 手捏有机小分子</strong><a href="http://example.com/molecule/random">← 随机图鉴</a>
   </div>
   <div class="bar" id="elems">
     <button class="act" data-e="C">C (4价)</button><button data-e="N">N (3价)</button>
@@ -261,8 +261,8 @@ randMol();
     <b>简介：</b>${esc(mol.note)}
   </div>
   <div class="btns">
-    <a class="btn pri" href="http://molecule.local/random">🎲 随机下一个</a>
-    <a class="btn" href="http://molecule.local/builder">🧪 手捏分子</a>
+    <a class="btn pri" href="http://example.com/molecule/random">🎲 随机下一个</a>
+    <a class="btn" href="http://example.com/molecule/builder">🧪 手捏分子</a>
   </div>
 </div></div></body></html>`;
   return { response: { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html } };
@@ -301,8 +301,8 @@ async function handleWidget(ctx) {
 
   const accent = catColor(mol.cat);
   const fStr = fmtFormula(mol.f);
-  const randUrl = 'http://molecule.local/random';
-  const buildUrl = 'http://molecule.local/builder';
+  const randUrl = 'http://example.com/molecule/random';
+  const buildUrl = 'http://example.com/molecule/builder';
 
   if (isLock) {
     return {

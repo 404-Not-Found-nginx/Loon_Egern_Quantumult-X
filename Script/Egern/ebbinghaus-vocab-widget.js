@@ -5,7 +5,7 @@
  *   1. WORD_SOURCE：GitHub Raw / Gist JSON 或 TXT 链接（支持 | 分隔多个），或直接填单词（逗号/换行分隔）
  *   2. 自定义词卡字段（word / note / tag / meaning / phonetic / example）+ 自动查字典补全并永久缓存
  *   3. CURVE_DAYS：自定义艾宾浩斯记忆曲线（天数，支持小数如 0.5），默认 1,2,4,7,15,30
- *   4. 桌面小组件（小/中/大/锁屏）+ http://ebbinghaus.local/ 本地拦截打卡翻卡页
+ *   4. 桌面小组件（小/中/大/锁屏）+ http://example.com/vocab/ 本地拦截打卡翻卡页
  */
 
 const STORE_VOCAB_CACHE = 'eb_vocab_source_cache_v1';
@@ -388,7 +388,7 @@ function escapeHtml(s) {
 async function handleHttpRequest(ctx) {
   const rawUrl = String(ctx.request?.url || '');
   const qIndex = rawUrl.indexOf('?');
-  const path = (qIndex >= 0 ? rawUrl.slice(0, qIndex) : rawUrl).replace(/^https?:\/\/[^/]+/i, '') || '/';
+  const path = (qIndex >= 0 ? rawUrl.slice(0, qIndex) : rawUrl).replace(/^https?:\/\/[^/]+(?:\/vocab)?/i, '') || '/';
   const params = {};
   if (qIndex >= 0) {
     for (const pair of rawUrl.slice(qIndex + 1).split('&')) {
@@ -462,14 +462,14 @@ async function handleHttpRequest(ctx) {
     <div class="curve">${q.curve.map((days, idx) => {
       const curIdx = currentItem?.state?.mastered ? q.curve.length : (currentItem?.state?.stage || 0);
       const cls = idx < curIdx ? 'seg done' : (idx === curIdx && !currentItem?.state?.mastered ? 'seg act' : 'seg');
-      return `<a class="${cls}" href="http://ebbinghaus.local/jump?word=${encodeURIComponent(card.word)}&stage=${idx + 1}">${days}d</a>`;
+      return `<a class="${cls}" href="http://example.com/vocab/jump?word=${encodeURIComponent(card.word)}&stage=${idx + 1}">${days}d</a>`;
     }).join('')}</div>
     <div class="btns">
-      <a class="btn miss" href="http://ebbinghaus.local/review?word=${encodeURIComponent(card.word)}&res=miss">忘记了 ↻</a>
-      <a class="btn ok" href="http://ebbinghaus.local/review?word=${encodeURIComponent(card.word)}&res=ok">记住了 ✓</a>
+      <a class="btn miss" href="http://example.com/vocab/review?word=${encodeURIComponent(card.word)}&res=miss">忘记了 ↻</a>
+      <a class="btn ok" href="http://example.com/vocab/review?word=${encodeURIComponent(card.word)}&res=ok">记住了 ✓</a>
     </div>
   </div>` : `<div class="card">今日任务已清空，共 ${q.totalCount} 词</div>`}
-  <div class="foot"><span>曲线：${escapeHtml(q.curve.join(' / '))} 天</span><a class="link" href="http://ebbinghaus.local/sync">同步云端词库 ↻</a></div>
+  <div class="foot"><span>曲线：${escapeHtml(q.curve.join(' / '))} 天</span><a class="link" href="http://example.com/vocab/sync">同步云端词库 ↻</a></div>
 </div></body></html>`;
 
   return {
@@ -556,9 +556,9 @@ async function handleWidget(ctx) {
     };
   }
 
-  const okUrl = `http://ebbinghaus.local/review?word=${encodeURIComponent(card.word)}&res=ok`;
-  const missUrl = `http://ebbinghaus.local/review?word=${encodeURIComponent(card.word)}&res=miss`;
-  const panelUrl = 'http://ebbinghaus.local/panel';
+  const okUrl = `http://example.com/vocab/review?word=${encodeURIComponent(card.word)}&res=ok`;
+  const missUrl = `http://example.com/vocab/review?word=${encodeURIComponent(card.word)}&res=miss`;
+  const panelUrl = 'http://example.com/vocab/panel';
   const meaningShown = maskMeaning ? '点击查看释义（遮罩自测中）' : card.meaning;
 
   const mkPill = (label, color, url) => ({
@@ -582,7 +582,7 @@ async function handleWidget(ctx) {
           const done = idx < stageIdx;
           const active = idx === stageIdx && !pick?.state?.mastered;
           const color = done ? C.ok : (active ? C.accent : '#8E8E9344');
-          const jumpUrl = `http://ebbinghaus.local/jump?word=${encodeURIComponent(card.word)}&stage=${idx + 1}`;
+          const jumpUrl = `http://example.com/vocab/jump?word=${encodeURIComponent(card.word)}&stage=${idx + 1}`;
           if (!interactive) {
             return {
               type: 'stack', flex: 1, height: 3, borderRadius: 2, backgroundColor: color, children: [],
