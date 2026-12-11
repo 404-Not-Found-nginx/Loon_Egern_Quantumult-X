@@ -1,0 +1,35 @@
+name: "随机元素周期表 · 电子模型版"
+description: "每5分钟随机展示118号化学元素详情（名称/符号/序数/类别/族周期区/原子质量/电子排布/离子型/晶体结构/磁序/发现历史）与动态SVG波尔电子壳层模型"
+author: "404"
+icon: "atom"
+env_schema:
+  REFRESH_MINUTES:
+    name: "随机切换间隔（分钟）"
+    description: "默认每 5 分钟随机切换一个元素"
+    default_value: "5"
+  RANGE:
+    name: "元素范围"
+    description: "all 全部 118 号元素（默认）/ common 常见前 36 号元素"
+    options: ["all", "common"]
+    default_value: "all"
+  WIDGET_STYLE:
+    name: "小组件样式"
+    description: "glass 透明毛玻璃（默认）/ classic 深色卡片"
+    options: ["glass", "classic"]
+    default_value: "glass"
+  PIN_ELEMENT:
+    name: "固定元素（选填）"
+    description: "留空自动随机；填入序号(92)、符号(U)或中文名(铀)可固定显示该元素"
+    default_value: ""
+  DATA_URL:
+    name: "元素数据地址"
+    description: "默认指向仓库内置 118 元素 JSON"
+    default_value: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/periodic-table.json"
+scriptings:
+  - generic:
+      name: "随机元素周期表"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/periodic-table-widget.js"
+      timeout: 20
+widgets:
+  - name: "随机元素周期表"
+    script_name: "随机元素周期表"
