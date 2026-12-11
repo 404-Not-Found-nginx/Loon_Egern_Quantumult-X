@@ -1,0 +1,40 @@
+name: "随机有机小分子图鉴 · 2D结构版"
+description: "定时随机展示经典有机小分子（药物/天然产物/神经递质/基础有机）的2D键线式SVG、分子式、分子量、官能团、LogP/TPSA与趣味简介，支持本地网页手捏分子拼装"
+author: "404"
+icon: "aqi.medium"
+env_schema:
+  REFRESH_MINUTES:
+    name: "随机切换间隔（分钟）"
+    description: "默认每 5 分钟随机切换一个有机分子"
+    default_value: "5"
+  CATEGORY:
+    name: "分子分类筛选"
+    description: "all 全部（默认）/ 药物分子 / 天然产物 / 神经递质 / 基础有机"
+    options: ["all", "药物分子", "天然产物", "神经递质", "基础有机"]
+    default_value: "all"
+  WIDGET_STYLE:
+    name: "小组件样式"
+    description: "glass 透明毛玻璃（默认）/ classic 深色卡片"
+    options: ["glass", "classic"]
+    default_value: "glass"
+  DATA_URL:
+    name: "分子库地址"
+    description: "默认指向仓库内置有机小分子 2D 数据集"
+    default_value: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/organic-molecules.json"
+scriptings:
+  - generic:
+      name: "随机有机小分子图鉴"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/organic-molecules-widget.js"
+      timeout: 20
+  - http_request:
+      name: "有机分子本地交互页"
+      match: "^https?://molecule\\.local/"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/organic-molecules-widget.js"
+      timeout: 15
+mitm:
+  hostnames:
+    includes:
+      - molecule.local
+widgets:
+  - name: "随机有机小分子图鉴"
+    script_name: "随机有机小分子图鉴"
