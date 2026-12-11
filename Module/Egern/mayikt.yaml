@@ -1,0 +1,20 @@
+name: 蚂蚁课堂 Infuse 播放
+description: 为视频 CDN 注入 Referer 与 User-Agent
+
+mitm:
+  enabled: true
+  hostnames:
+    - "*.mayikt644.cn"
+    - "mayikt644.cn"
+
+header_rewrites:
+  - add:
+      match: "^https?://([^/]+\\.)?mayikt644\\.cn/"
+      name: Referer
+      value: "https://mayikt.com/"
+      type: request
+  - add:
+      match: "^https?://([^/]+\\.)?mayikt644\\.cn/"
+      name: User-Agent
+      value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+      type: request
