@@ -13,6 +13,36 @@ function fmtFormula(f) {
   return String(f || '').replace(/([A-Za-z])(\d+)/g, (_, el, num) => el + num.replace(/\d/g, d => SUB_DIGITS[d] || d));
 }
 
+const BOND_LEN_TBL = {
+  'C-C:1': 1.54, 'C-C:2': 1.34, 'C-C:3': 1.20,
+  'C-O:1': 1.43, 'C-O:2': 1.23,
+  'C-N:1': 1.47, 'C-N:2': 1.29, 'C-N:3': 1.16,
+  'C-S:1': 1.82, 'C-S:2': 1.61,
+  'C-F:1': 1.35, 'C-Cl:1': 1.77, 'C-Br:1': 1.94, 'C-I:1': 2.14,
+  'N-O:1': 1.40, 'N-O:2': 1.21, 'N-N:1': 1.45, 'N-N:2': 1.25,
+  'O-O:1': 1.48, 'C-P:1': 1.84, 'O-P:1': 1.63, 'O-P:2': 1.50, 'O-S:2': 1.49,
+};
+
+function getBondLen(e1, e2, ord = 1) {
+  const pair = [e1, e2].sort().join('-');
+  return BOND_LEN_TBL[`${pair}:${ord}`] || BOND_LEN_TBL[`${pair}:1`] || null;
+}
+
+function summarizeBondLengths(mol) {
+  const atoms = mol.a || [], bonds = mol.b || [];
+  const map = new Map();
+  for (const [i, j, ord] of bonds) {
+    const a1 = atoms[i]?.[0], a2 = atoms[j]?.[0];
+    if (!a1 || !a2) continue;
+    const v = getBondLen(a1, a2, ord || 1);
+    if (!v) continue;
+    const sym = ord === 2 ? '=' : (ord === 3 ? '≡' : '−');
+    const lbl = [a1, a2].sort().join(sym);
+    if (!map.has(lbl)) map.set(lbl, `${lbl} ${v}Å`);
+  }
+  return Array.from(map.values()).slice(0, 4).join(' · ');
+}
+
 function catColor(cat) {
   const s = String(cat || '');
   if (s.includes('药物')) return '#58A6FF';
@@ -134,6 +164,8 @@ async function handleHttpRequest(ctx) {
 
   const sharedOrbJs = `
 const EN={C:2.55,H:2.20,N:3.04,O:3.44,S:2.58,P:2.19,F:3.98,Cl:3.16,Br:2.96,I:2.66};
+const BLEN=${JSON.stringify(BOND_LEN_TBL)};
+function bLen(e1,e2,o){const k=[e1,e2].sort().join('-');return BLEN[k+':'+(o||1)]||BLEN[k+':1']||null;}
 function analyzeAtom(atoms, bonds, idx){
   const a=atoms[idx], conns=[];
   let maxOrd=1, sumOrd=0;
@@ -224,9 +256,18 @@ function renderOrbitalCloud(canvasId, infoId, atoms, bonds, selInput){
 
     const cx=W/2, cy=H/2, sc=W/2.5;
     c.strokeStyle='rgba(255,255,255,0.45)'; c.lineWidth=1.5;
+    const blNotes=[];
     st.dirs.forEach(dr=>{
       const tx=cx+Math.cos(dr.ang)*sc*0.88, ty=cy+Math.sin(dr.ang)*sc*0.88;
       c.beginPath(); c.moveTo(cx,cy); c.lineTo(tx,ty); c.stroke();
+      const lv=bLen(st.el,dr.e,dr.o);
+      if(lv){
+        const mx=cx+Math.cos(dr.ang)*sc*0.46, my=cy+Math.sin(dr.ang)*sc*0.46;
+        c.fillStyle='#ffd60a'; c.font='bold 9.5px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+        c.fillText(lv+'Å', mx, my-7);
+        const sym=dr.o===2?'=':(dr.o===3?'≡':'−');
+        blNotes.push(st.el+sym+dr.e+' '+lv+'Å');
+      }
       c.fillStyle='#cbd5e1'; c.font='bold 11px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
       c.fillText(dr.e, tx+Math.cos(dr.ang)*11, ty+Math.sin(dr.ang)*11);
     });
@@ -239,7 +280,8 @@ function renderOrbitalCloud(canvasId, infoId, atoms, bonds, selInput){
     c.strokeStyle='#58a6ff'; c.lineWidth=1.6; c.stroke();
     c.fillStyle='#ffffff'; c.font='bold 13px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
     c.fillText(st.el, cx, cy);
-    document.getElementById(infoId+'Txt').innerHTML='<b>选中原子：</b>'+st.el+'（#'+(idx+1)+'） · <b>杂化：</b><span style="color:#58a6ff">'+st.hyb+'</span><br><b>成键与轨道：</b>'+st.desc+' · 电负性 '+st.en+'<br><span style="color:#8b949e;font-size:11px">继续点其他原子可多选拼成官能团（再点已选原子可取消）</span>';
+    const blLine=blNotes.length?('<br><b>邻接键长：</b>'+Array.from(new Set(blNotes)).join(' · ')):'';
+    document.getElementById(infoId+'Txt').innerHTML='<b>选中原子：</b>'+st.el+'（#'+(idx+1)+'） · <b>杂化：</b><span style="color:#58a6ff">'+st.hyb+'</span><br><b>成键与轨道：</b>'+st.desc+' · 电负性 '+st.en+blLine+'<br><span style="color:#8b949e;font-size:11px">继续点其他原子可多选拼成官能团（再点已选原子可取消）</span>';
     return;
   }
 
@@ -292,12 +334,20 @@ function renderOrbitalCloud(canvasId, infoId, atoms, bonds, selInput){
   c.clearRect(0,0,W,H); c.imageSmoothingEnabled=true; c.drawImage(off,0,0,W,H);
 
   // 叠加所选官能团骨架
+  const grpLens=[];
   bonds.forEach(b=>{
     if(!selSet.has(b.a)||!selSet.has(b.b))return;
     const p=ptByIdx[b.a], q=ptByIdx[b.b], dx=q.x-p.x, dy=q.y-p.y, l=Math.hypot(dx,dy)||1, nx=-dy/l*3, ny=dx/l*3;
     c.strokeStyle='rgba(255,255,255,0.75)'; c.lineWidth=1.8;
     const dl=(ox1,oy1)=>{c.beginPath();c.moveTo(p.x+ox1,p.y+oy1);c.lineTo(q.x+ox1,q.y+oy1);c.stroke();};
     if((b.o||1)===2){dl(nx,ny);dl(-nx,-ny);} else if((b.o||1)===3){dl(0,0);dl(nx*1.3,ny*1.3);dl(-nx*1.3,-ny*1.3);} else dl(0,0);
+    const lv=bLen(p.e,q.e,b.o||1);
+    if(lv){
+      c.fillStyle='#ffd60a'; c.font='bold 9px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+      c.fillText(lv+'Å', (p.x+q.x)/2, (p.y+q.y)/2-7);
+      const sym=(b.o||1)===2?'=':((b.o||1)===3?'≡':'−');
+      grpLens.push([p.e,q.e].sort().join(sym)+' '+lv+'Å');
+    }
   });
   pts.forEach(pt=>{
     c.beginPath(); c.arc(pt.x,pt.y,10,0,Math.PI*2); c.fillStyle='#0d1117cc'; c.fill();
@@ -306,7 +356,8 @@ function renderOrbitalCloud(canvasId, infoId, atoms, bonds, selInput){
     c.fillText(pt.e, pt.x, pt.y);
   });
   const summary=pts.map(pt=>pt.e+'('+pt.st.hyb+')').join(' · ');
-  document.getElementById(infoId+'Txt').innerHTML='<b>已选 '+pts.length+' 原子官能团联合电子云：</b><span style="color:#58a6ff">'+summary+'</span><br><span style="color:#8b949e;font-size:11px">暖黄/红为高电负性富电子区，青蓝为骨架电子分布'+(piPairs.length?'；蓝/红波瓣为共轭 π 轨道相位':'')+'</span>';
+  const glLine=grpLens.length?('<br><b>组内键长：</b>'+Array.from(new Set(grpLens)).slice(0,4).join(' · ')):'';
+  document.getElementById(infoId+'Txt').innerHTML='<b>已选 '+pts.length+' 原子官能团联合电子云：</b><span style="color:#58a6ff">'+summary+'</span>'+glLine+'<br><span style="color:#8b949e;font-size:11px">暖黄/红为高电负性富电子区，青蓝为骨架电子分布'+(piPairs.length?'；蓝/红波瓣为共轭 π 轨道相位':'')+'</span>';
 }
 `;
 
@@ -464,6 +515,7 @@ randMol();
   </div>
   <div class="kv">
     <b>官能团：</b>${esc(mol.grp)}<br>
+    ${summarizeBondLengths(mol) ? `<b>典型键长：</b>${esc(summarizeBondLengths(mol))}<br>` : ''}
     <b>物化参数：</b>XLogP ${mol.logp ?? '—'} · TPSA ${mol.tpsa ?? '—'} Å² · ${esc(mol.bp)}<br>
     <b>简介：</b>${esc(mol.note)}
   </div>
@@ -620,6 +672,7 @@ async function handleWidget(ctx) {
           children: [
             { type: 'text', text: `分子式 ${fStr} · 分子量 ${mol.mw} g/mol`, font: { size: 11, weight: 'bold' }, textColor: accent, maxLines: 1, minScale: 0.75 },
             { type: 'text', text: `官能团：${mol.grp}`, font: { size: 10, weight: 'medium' }, textColor: C.text, maxLines: 1, minScale: 0.75 },
+            ...(summarizeBondLengths(mol) ? [{ type: 'text', text: `键长：${summarizeBondLengths(mol)}`, font: { size: 9.5 }, textColor: C.sub, maxLines: 1, minScale: 0.72 }] : []),
             { type: 'text', text: `XLogP ${mol.logp ?? '—'} · TPSA ${mol.tpsa ?? '—'} Å² · ${mol.bp}`, font: { size: 10 }, textColor: C.sub, maxLines: 1, minScale: 0.75 },
             { type: 'text', text: mol.note, font: { size: 10 }, textColor: C.text, maxLines: 2 },
           ],
