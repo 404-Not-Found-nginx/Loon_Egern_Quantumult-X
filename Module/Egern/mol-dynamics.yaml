@@ -1,0 +1,37 @@
+name: "分子间作用与过渡态 · 2D/沙盒版"
+description: "桌面小组件展示多分子非键相互作用（氢键/范德华/π-π堆积）与经典反应过渡态构型SVG，点击直达2-3分子力场沙盒与反应过渡态交互演示"
+author: "404"
+icon: "atom"
+env_schema:
+  REFRESH_MINUTES:
+    name: "轮播间隔（分钟）"
+    description: "默认每 5 分钟切换一组分子作用或过渡态"
+    default_value: "5"
+  MODE:
+    name: "展示内容"
+    description: "all 全部轮播（默认）/ nonbond 仅非键相互作用 / ts 仅反应过渡态"
+    options: ["all", "nonbond", "ts"]
+    default_value: "all"
+  WIDGET_STYLE:
+    name: "小组件样式"
+    description: "glass 透明毛玻璃（默认）/ classic 深色卡片"
+    options: ["glass", "classic"]
+    default_value: "glass"
+scriptings:
+  - generic:
+      name: "分子间作用与过渡态"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/mol-dynamics-widget.js"
+      timeout: 20
+  - http_request:
+      name: "分子动力学与过渡态交互页"
+      match: "^https?://(?:www\\.)?example\\.com/md"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/mol-dynamics-widget.js"
+      timeout: 15
+mitm:
+  hostnames:
+    includes:
+      - example.com
+      - www.example.com
+widgets:
+  - name: "分子间作用与过渡态"
+    script_name: "分子间作用与过渡态"
