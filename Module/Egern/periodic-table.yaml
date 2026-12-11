@@ -30,6 +30,16 @@ scriptings:
       name: "随机元素周期表"
       script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/periodic-table-widget.js"
       timeout: 20
+  - http_request:
+      name: "元素周期表交互页"
+      match: "^https?://(?:www\\.)?example\\.com/element"
+      script_url: "https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Script/Egern/periodic-table-widget.js"
+      timeout: 15
+mitm:
+  hostnames:
+    includes:
+      - example.com
+      - www.example.com
 widgets:
   - name: "随机元素周期表"
     script_name: "随机元素周期表"

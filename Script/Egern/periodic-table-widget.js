@@ -96,7 +96,155 @@ function pickElement(elements, env, refreshMin) {
   return list[h % list.length];
 }
 
+function esc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function handleHttpRequest(ctx) {
+  const elements = await loadElements(ctx);
+  if (!elements.length) {
+    return ctx.respond({ status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: '<h3>元素数据未加载</h3>' });
+  }
+  const rawUrl = String(ctx.request?.url || '');
+  const qIdx = rawUrl.indexOf('?');
+  const path = (qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl).replace(/^https?:\/\/[^/]+(?:\/element)?/i, '') || '/';
+  let qNum = null;
+  if (qIdx >= 0) {
+    for (const pair of rawUrl.slice(qIdx + 1).split('&')) {
+      const i = pair.indexOf('=');
+      if (i > 0 && decodeURIComponent(pair.slice(0, i)) === 'n') {
+        qNum = decodeURIComponent(pair.slice(i + 1));
+      }
+    }
+  }
+  let el = null;
+  if (!path.startsWith('/random') && qNum) {
+    const key = String(qNum).trim().toLowerCase();
+    el = elements.find(e => String(e.n) === key || e.s.toLowerCase() === key || e.zh === key || e.en.toLowerCase() === key);
+  }
+  if (!el) el = elements[Math.floor(Math.random() * elements.length)];
+  const accent = categoryColor(el.cat);
+  const posStr = `第${el.grp === '-' ? '副' : el.grp}族 · ${el.per}周期 · ${el.blk}区`;
+
+  const html = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${esc(el.n)} ${esc(el.s)} ${esc(el.zh)} · 3D元素周期表</title>
+<style>
+  body{margin:0;padding:16px;background:#0d1117;color:#e6edf3;font-family:-apple-system,sans-serif}
+  .wrap{max-width:480px;margin:0 auto}
+  .search{display:flex;gap:8px;margin-bottom:12px}
+  input{flex:1;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:9px 12px;color:#e6edf3;font-size:14px;outline:none}
+  .btn{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
+  .pri{background:#1f6feb33;color:#58a6ff;border-color:#58a6ff66}
+  .card{background:#161b22;border:1px solid #30363d;border-radius:18px;padding:16px}
+  .hdr{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .tile{width:52px;height:52px;border-radius:12px;background:#0d1117;border:1px solid ${accent}66;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  canvas{width:100%;height:260px;background:#0d1117;border:1px solid #21262d;border-radius:14px;touch-action:none;display:block;margin-bottom:10px}
+  .ctrl{display:flex;gap:8px;margin-bottom:12px}
+  .kv{font-size:13px;line-height:1.7;color:#cbd5e1}
+  .k{color:#8b949e;display:inline-block;width:72px}
+</style></head><body><div class="wrap">
+  <form class="search" action="https://example.com/element/" method="get">
+    <input name="n" placeholder="输入序号/符号/中文名，如 92、U、铀" value="">
+    <button class="btn" type="submit">查找</button>
+    <a class="btn pri" href="https://example.com/element/random">🎲 随机</a>
+  </form>
+  <div class="card">
+    <div class="hdr">
+      <div class="tile"><span style="font-size:10px;color:${accent};font-weight:700">${el.n}</span><span style="font-size:20px;font-weight:800">${esc(el.s)}</span></div>
+      <div><div style="font-size:20px;font-weight:800">${esc(el.zh)} (${esc(el.en)})</div><div style="font-size:12px;color:${accent};font-weight:600">${esc(el.cat)} · ${esc(posStr)}</div></div>
+    </div>
+    <canvas id="atom" width="440" height="260"></canvas>
+    <div class="ctrl">
+      <button class="btn pri" style="flex:1" id="gyroBtn" onclick="enableGyro()">🧭 开启陀螺仪重力感应</button>
+      <span style="font-size:11px;color:#8b949e;align-self:center">支持单指拖动旋转 3D 轨道</span>
+    </div>
+    <div class="kv">
+      <div><span class="k">原子质量</span>${esc(el.mass)}</div>
+      <div><span class="k">第一电离</span>${esc(el.ie1)}</div>
+      <div><span class="k">电子排布</span><span style="color:${accent}">${esc(el.ec)} (${esc((el.sh||[]).join(', '))})</span></div>
+      <div><span class="k">常见离子</span><span style="color:${accent}">${esc(el.ions)}</span></div>
+      <div><span class="k">稳态构型</span>${esc(el.stable)}</div>
+      <div><span class="k">典型激发</span><span style="color:${accent}">${esc(el.exc)}</span></div>
+      <div><span class="k">晶体/磁序</span>${esc(el.cry)} · ${esc(el.mag)}</div>
+      ${el.disc ? `<div><span class="k">发现历史</span>${esc(el.disc)}</div>` : ''}
+      ${el.iso ? `<div><span class="k">首次分离</span>${esc(el.iso)}</div>` : ''}
+    </div>
+  </div>
+</div>
+<script>
+const SHELLS=${JSON.stringify(el.sh || [1])}, ACCENT='${accent}', SYM='${esc(el.s)}';
+const cv=document.getElementById('atom'), c=cv.getContext('2d');
+let rx=0.45, ry=0.2, drag=null, gyroActive=false, t=0;
+cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,rx,ry};};
+window.onpointerup=()=>{drag=null;};
+window.onpointermove=e=>{if(!drag)return;ry=drag.ry+(e.clientX-drag.x)*0.01;rx=drag.rx+(e.clientY-drag.y)*0.01;};
+function onOrient(e){if(e.beta==null||e.gamma==null)return;rx=Math.max(-1.4,Math.min(1.4,(e.beta-40)*Math.PI/180));ry=(e.gamma)*Math.PI/180;}
+async function enableGyro(){
+  const btn=document.getElementById('gyroBtn');
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+      const res=await DeviceOrientationEvent.requestPermission();
+      if(res!=='granted'){btn.textContent='未授予传感器权限';return;}
+    }
+    window.addEventListener('deviceorientation',onOrient);
+    gyroActive=true; btn.textContent='🧭 陀螺仪已开启（倾斜手机试试）';
+  }catch(err){btn.textContent='当前浏览器不支持陀螺仪';}
+}
+function proj(x,y,z){
+  const cy=Math.cos(ry), sy=Math.sin(ry), cx=Math.cos(rx), sx=Math.sin(rx);
+  const x1=x*cy+z*sy, z1=-x*sy+z*cy;
+  const y2=y*cx-z1*sx, z2=y*sx+z1*cx;
+  const sc=320/(320-z2);
+  return {x:cv.width/2+x1*sc, y:cv.height/2+y2*sc, z:z2, s:sc};
+}
+function frame(){
+  t+=0.018; c.clearRect(0,0,cv.width,cv.height);
+  const maxR=Math.min(cv.width,cv.height)*0.42, minR=26, n=SHELLS.length;
+  const items=[];
+  SHELLS.forEach((cnt,si)=>{
+    const r=n===1?(minR+maxR)/2:minR+(maxR-minR)*(si/(n-1));
+    const tiltA=(si%3)*0.55-0.55, tiltB=((si+1)%3)*0.45-0.45;
+    c.beginPath();
+    for(let k=0;k<=48;k++){
+      const a=k/48*Math.PI*2;
+      const x0=r*Math.cos(a), y0=r*Math.sin(a)*Math.cos(tiltA), z0=r*Math.sin(a)*Math.sin(tiltA);
+      const p=proj(x0*Math.cos(tiltB)-z0*Math.sin(tiltB), y0, x0*Math.sin(tiltB)+z0*Math.cos(tiltB));
+      if(k===0)c.moveTo(p.x,p.y); else c.lineTo(p.x,p.y);
+    }
+    c.strokeStyle=si===n-1?ACCENT+'88':'#8b949e44'; c.lineWidth=si===n-1?1.4:1; c.stroke();
+    for(let j=0;j<cnt;j++){
+      const a=j/cnt*Math.PI*2+t*(si%2?1:-1)*(1.2/(si*0.4+1));
+      const x0=r*Math.cos(a), y0=r*Math.sin(a)*Math.cos(tiltA), z0=r*Math.sin(a)*Math.sin(tiltA);
+      const p=proj(x0*Math.cos(tiltB)-z0*Math.sin(tiltB), y0, x0*Math.sin(tiltB)+z0*Math.cos(tiltB));
+      items.push({p, col:si===n-1?ACCENT:'#cbd5e1', r:(si===n-1?3.6:2.6)*p.s});
+    }
+  });
+  items.push({nuc:true, p:proj(0,0,0)});
+  items.sort((a,b)=>a.p.z-b.p.z);
+  for(const it of items){
+    if(it.nuc){
+      c.beginPath(); c.arc(it.p.x,it.p.y,15,0,Math.PI*2); c.fillStyle=ACCENT+'44'; c.fill();
+      c.strokeStyle=ACCENT; c.lineWidth=1.6; c.stroke();
+      c.fillStyle=ACCENT; c.font='bold 13px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+      c.fillText(SYM,it.p.x,it.p.y);
+    }else{
+      c.beginPath(); c.arc(it.p.x,it.p.y,Math.max(1.5,it.r),0,Math.PI*2); c.fillStyle=it.col; c.fill();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+</script></body></html>`;
+  return ctx.respond({ status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html });
+}
+
 export default async function (ctx) {
+  if (ctx && ctx.request) return handleHttpRequest(ctx);
+  return handleWidget(ctx);
+}
+
+async function handleWidget(ctx) {
   const env = ctx.env || {};
   const family = (ctx.widgetFamily || 'systemMedium').toLowerCase();
   const isSmall = family.includes('small');
@@ -161,10 +309,11 @@ export default async function (ctx) {
     ],
   });
 
+  const elUrl = `https://example.com/element/?n=${el.n}`;
   if (isSmall) {
     const svg = renderModelSvg(62);
     return {
-      type: 'widget', padding: 12, gap: 4, ...rootBg, refreshAfter,
+      type: 'widget', padding: 12, gap: 4, ...rootBg, refreshAfter, url: elUrl,
       children: [
         {
           type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
@@ -197,7 +346,7 @@ export default async function (ctx) {
   if (isLarge) {
     const svg = renderModelSvg(134);
     return {
-      type: 'widget', padding: 16, gap: 8, ...rootBg, refreshAfter,
+      type: 'widget', padding: 16, gap: 8, ...rootBg, refreshAfter, url: elUrl,
       children: [
         {
           type: 'stack', direction: 'row', alignItems: 'center', gap: 8,
@@ -253,7 +402,7 @@ export default async function (ctx) {
   // systemMedium
   const svg = renderModelSvg(104);
   return {
-    type: 'widget', padding: [11, 13], gap: 6, ...rootBg, refreshAfter,
+    type: 'widget', padding: [11, 13], gap: 6, ...rootBg, refreshAfter, url: elUrl,
     children: [
       {
         type: 'stack', direction: 'row', alignItems: 'center', gap: 6,
