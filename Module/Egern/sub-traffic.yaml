@@ -1,7 +1,7 @@
-name: "订阅流量监控 · Hark 5订阅版"
-description: "最多同时显示 5 个机场/代理订阅的剩余流量、7 天用量柱状图、用完预测、今日已用与到期时间（iOS 液态玻璃风格，基于 Hark 改版）"
-author: "Hark (Modified for 5 Subs)"
-icon: "chart.pie.fill"
+name: "订阅流量监控 · Hark 融合 5订阅版"
+description: "环形与仪表盘二合一（LAYOUT 切换），支持透明毛玻璃/经典渐变（WIDGET_STYLE 切换），最多 5 个订阅，默认关闭自动更新"
+author: "Hark & Aswoth (Merged for 5 Subs)"
+icon: "https://raw.githubusercontent.com/Aswoth/Egern--Widget/main/icon/Hark-Merged-Icon.png"
 env_schema:
   SUB1_URL:
     name: "订阅1 链接"
@@ -87,11 +87,21 @@ env_schema:
     name: "组件标题"
     description: "多个订阅时显示的标题，默认「订阅流量」"
     default_value: ""
+  WIDGET_STYLE:
+    name: "样式"
+    description: "glass 透明（默认，壁纸透出来）；classic 原版渐变背景"
+    options: ["glass", "classic"]
+    default_value: "glass"
+  LAYOUT:
+    name: "版式"
+    description: "rings 环形版（默认，同心圆环 + 列表）；v2 仪表盘版（详情卡 / 紧凑卡网格）"
+    options: ["rings", "v2"]
+    default_value: "rings"
   AUTO_UPDATE:
     name: "自动更新"
     description: "默认关闭（false）：有缓存时不再后台拉取，避免订阅开关关闭时报错；开启（true）后按刷新间隔自动拉取"
-    default_value: "false"
     options: ["false", "true"]
+    default_value: "false"
   REFRESH_HOURS:
     name: "刷新间隔（小时）"
     description: "仅在开启自动更新时生效，范围 0.5 ~ 24"

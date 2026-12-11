@@ -3,13 +3,13 @@
  * 基于 milull/milu 的 jclldy.js 改写
  *
  * 新增：
- *   - 同时读取最多 5 个订阅（并行请求，各自缓存）
+ *   - 同时读取最多 4 个订阅（并行请求，各自缓存）
  *   - 本地 SVG 圆环，去掉 quickchart.io 依赖，离线也能画
  *   - 今日已用流量、日均可用（按最近的重置日/到期日计算）、到期/流量偏低提醒
  *   - 「更新 MM-dd HH:mm」显示刷新时间
  *
  * Env：
- *   SUB1_URL / SUB1_NAME / SUB1_TOTAL_GB / SUB1_RESET_DAY … SUB5_*（推荐）
+ *   SUB1_URL / SUB1_NAME / SUB1_TOTAL_GB / SUB1_RESET_DAY … SUB4_*（推荐）
  *   或兼容原版：SUBSCRIPTION_URL 用 | 分隔多个地址，SUBSCRIPTION_NAME、RESET_DAY、PLAN_TOTAL_GB 同样用 | 对应
  *   WIDGET_TITLE（多订阅时的标题）、REFRESH_HOURS、SUBSCRIPTION_USER_AGENT
  */
@@ -527,6 +527,36 @@ function bg() {
   };
 }
 
+let _glassMode = true;
+
+function styleMode(ctx) {
+  // 透明/经典切换：WIDGET_STYLE=glass（默认，根容器不设背景渐变，壁纸透出来）| classic
+  const value = String((ctx.env || {}).WIDGET_STYLE || "glass").trim().toLowerCase();
+  return value === "classic" ? "classic" : "glass";
+}
+
+function rootBg() {
+  return _glassMode ? {} : { backgroundGradient: bg() };
+}
+
+function layoutMode(ctx) {
+  // 版式切换：LAYOUT=rings（默认，环形版）| v2（仪表盘版）
+  const value = String((ctx.env || {}).LAYOUT || "rings").trim().toLowerCase();
+  return value === "v2" ? "v2" : "rings";
+}
+
+// 纯色渐变：见雷达透明版同名修补。backgroundColor 里的 {light,dark} 自适应色
+// 在深色下可能直接渲染成纯白，backgroundGradient 能正确解析，所以卡片背景
+// 也用起止同色的渐变来画，backgroundColor 只留作兜底。
+function solidGradient(color) {
+  return {
+    type: "linear",
+    colors: [color, color],
+    startPoint: { x: 0, y: 0 },
+    endPoint: { x: 0, y: 1 }
+  };
+}
+
 function svgUri(svg) { return 'data:image/svg+xml,' + encodeURIComponent(svg); }
 
 // 本地 SVG 圆环，不再依赖 quickchart.io（更快、离线可用）
@@ -618,7 +648,7 @@ function dot(color) {
 }
 
 function glass(children, extra = {}) {
-  return { type: 'stack', direction: 'column', alignItems: 'start', gap: 6, padding: 12, borderRadius: 20, backgroundColor: C.glass, children, ...extra };
+  return { type: 'stack', direction: 'column', alignItems: 'start', gap: 6, padding: 12, borderRadius: 20, backgroundColor: C.glass, ...(_glassMode ? { backgroundGradient: solidGradient(C.glass) } : {}), children, ...extra };
 }
 
 function colorOf(i) { return PALETTE[i % PALETTE.length]; }
@@ -690,6 +720,7 @@ function subRow(s, i, barW, opts = {}) {
         ],
       },
       { type: 'image', src: barSvg(p == null ? 1 : p, color, barW, opts.barH || 4), width: barW, height: opts.barH || 4 },
+      ...(opts.detailText ? [T(opts.detailText(s), 9.5, C.dim, 'medium', { minScale: 0.8 })] : []),
       ...(opts.detail ? [T(subLine(s) + (s.today != null ? ` · 今日 ${fmtBytes(s.today)}` : ''), 10, C.dim)] : []),
     ],
   };
@@ -711,7 +742,7 @@ function titleOf(ctx, list) {
 
 function emptyWidget(ctx, message, sub) {
   return {
-    type: 'widget', padding: 16, gap: 8, backgroundGradient: bg(),
+    type: 'widget', padding: 16, gap: 8, ...rootBg(),
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 5, children: [icon('chart.pie.fill', C.accent, 13), T('订阅流量', 13, C.text, 'semibold')] },
       { type: 'spacer' },
@@ -729,7 +760,7 @@ function singleSmall(ctx, s) {
   const t = s.traffic;
   const p = pctLeft(t);
   return {
-    type: 'widget', padding: 14, gap: 6, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
+    type: 'widget', padding: 14, gap: 6, ...rootBg(), refreshAfter: refreshAt(ctx),
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 5, children: [icon('chart.pie.fill', C.accent, 12), T(s.name, 12, C.text, 'semibold'), { type: 'spacer' }, dot(status(s).color)] },
       { type: 'spacer' },
@@ -754,7 +785,7 @@ function singleMedium(ctx, s) {
   const daily = dailyBudget(s);
   const kv = (k, v) => ({ type: 'stack', direction: 'column', alignItems: 'start', gap: 1, flex: 1, children: [T(k, 10, C.dim), T(v, 13, C.text, 'semibold')] });
   return {
-    type: 'widget', padding: 14, gap: 8, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
+    type: 'widget', padding: 14, gap: 8, ...rootBg(), refreshAfter: refreshAt(ctx),
     children: [
       header([s], s.name),
       {
@@ -785,37 +816,44 @@ function singleLarge(ctx, s) {
   const daily = dailyBudget(s);
   const r = nextReset(s.resetDay);
   const cell = (k, v, c) => glass([T(k, 10, C.dim, 'medium'), T(v, 15, c || C.text, 'bold')], { flex: 1, padding: [10, 12], borderRadius: 16, gap: 3 });
+  // 纵向撑满：去掉末尾 spacer，改在各段之间插弹性 spacer，多余高度均匀分到间距里（与雷达同款做法）
+  const sections = [
+    header([s], s.name),
+    {
+      type: 'stack', direction: 'row', alignItems: 'center', gap: 14,
+      children: [
+        { type: 'image', src: ringsSvg([{ pct: p == null ? 1 : p, color: C.accent }], 140, 16, 0), width: 96, height: 96 },
+        { type: 'stack', direction: 'column', alignItems: 'start', gap: 2, children: [T('剩余流量', 11, C.dim, 'medium'), bigRemain(t, 34), T(p == null ? '' : `剩余 ${Math.round(p * 100)}% · 状态 ${status(s).label}`, 11, C.accent, 'semibold')] },
+        { type: 'spacer' },
+      ],
+    },
+    { type: 'image', src: barSvg(p == null ? 1 : p, C.accent, 300, 6), width: 300, height: 6 },
+    { type: 'stack', direction: 'row', gap: 8, children: [cell('下载', Number.isFinite(t.download) ? fmtBytes(t.download) : '--'), cell('上传', Number.isFinite(t.upload) ? fmtBytes(t.upload) : '--'), cell('今日已用', s.today == null ? '--' : fmtBytes(s.today))] },
+    { type: 'stack', direction: 'row', gap: 8, children: [cell('套餐总量', t.unlimited ? '不限量' : fmtBytes(t.total)), cell('日均可用', daily == null ? '--' : fmtBytes(daily), C.ok), cell('节点', s.nodeCount > 0 ? `${s.nodeCount} 个` : '--')] },
+    { type: 'stack', direction: 'row', gap: 8, children: [cell('套餐到期', fmtDate(t.expireAt)), cell('流量重置', r ? (r.days === 0 ? '今日' : `${r.days} 天后`) : '--', C.accent)] },
+  ];
+  const children = [];
+  sections.forEach((sec, i) => { if (i) children.push({ type: 'spacer' }); children.push(sec); });
   return {
-    type: 'widget', padding: 16, gap: 10, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
-    children: [
-      header([s], s.name),
-      {
-        type: 'stack', direction: 'row', alignItems: 'center', gap: 14,
-        children: [
-          { type: 'image', src: ringsSvg([{ pct: p == null ? 1 : p, color: C.accent }], 140, 16, 0), width: 96, height: 96 },
-          { type: 'stack', direction: 'column', alignItems: 'start', gap: 2, children: [T('剩余流量', 11, C.dim, 'medium'), bigRemain(t, 34), T(p == null ? '' : `剩余 ${Math.round(p * 100)}% · 状态 ${status(s).label}`, 11, C.accent, 'semibold')] },
-          { type: 'spacer' },
-        ],
-      },
-      { type: 'image', src: barSvg(p == null ? 1 : p, C.accent, 300, 6), width: 300, height: 6 },
-      { type: 'stack', direction: 'row', gap: 8, children: [cell('下载', Number.isFinite(t.download) ? fmtBytes(t.download) : '--'), cell('上传', Number.isFinite(t.upload) ? fmtBytes(t.upload) : '--'), cell('今日已用', s.today == null ? '--' : fmtBytes(s.today))] },
-      { type: 'stack', direction: 'row', gap: 8, children: [cell('套餐总量', t.unlimited ? '不限量' : fmtBytes(t.total)), cell('日均可用', daily == null ? '--' : fmtBytes(daily), C.ok), cell('节点', s.nodeCount > 0 ? `${s.nodeCount} 个` : '--')] },
-      { type: 'stack', direction: 'row', gap: 8, children: [cell('套餐到期', fmtDate(t.expireAt)), cell('流量重置', r ? (r.days === 0 ? '今日' : `${r.days} 天后`) : '--', C.accent)] },
-      { type: 'spacer' },
-    ],
+    type: 'widget', padding: 16, gap: 10, ...rootBg(), refreshAfter: refreshAt(ctx),
+    children,
   };
 }
 
 /* ---------- 多订阅 ---------- */
 
-function multiSmall(ctx, list) {
+// 环形版小号：圆环 + 合计剩余，下面每个订阅一行（带细进度条）
+
+// ===== 仪表盘版（v2）渲染器：与环形版共用同一份数据层与卡片组件，
+// 仅多订阅时的版式不同，由 LAYOUT 环境变量切换（rings=环形版默认，v2=仪表盘版） =====
+function v2MultiSmall(ctx, list) {
   const shown = list.slice(0, 3);
   const withT = shown.filter(s => s.traffic && !s.traffic.unlimited && Number.isFinite(s.traffic.remaining));
   const sumRemain = withT.reduce((a, s) => a + s.traffic.remaining, 0);
   const sumToday = shown.reduce((a, s) => a + (s.today || 0), 0);
   const two = shown.length <= 2;
   return {
-    type: 'widget', padding: 14, gap: two ? 7 : 8, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
+    type: 'widget', padding: 14, gap: two ? 7 : 8, ...rootBg(), refreshAfter: refreshAt(ctx),
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 5, children: [icon('chart.pie.fill', C.accent, 12), T(titleOf(ctx, list), 12, C.text, 'semibold'), { type: 'spacer' }, T(lastUpdated(list), 9, C.dim)] },
       ...(two ? [{ type: 'stack', direction: 'column', alignItems: 'start', gap: 0, children: [T('合计剩余', 9, C.dim, 'medium'), bigRemain({ remaining: sumRemain }, 24)] }] : []),
@@ -823,6 +861,106 @@ function multiSmall(ctx, list) {
       ...shown.map((s, i) => subRow(s, i, 126, { valueSize: 12, barH: 3 })),
       { type: 'spacer' },
       T(`今日已用 ${fmtBytes(sumToday)}`, 10, C.accent, 'semibold'),
+    ],
+  };
+}
+
+function v2MultiMedium(ctx, list) {
+  const shown = list.slice(0, 5);
+  if (shown.length === 2) {
+    return {
+      type: 'widget', padding: [9, 11], gap: 5, ...rootBg(), refreshAfter: refreshAt(ctx),
+      children: [header(list, titleOf(ctx, list)), { type: 'stack', direction: 'row', gap: 7, flex: 1, children: shown.map((s, i) => detailCard(s, i)) }],
+    };
+  }
+  if (shown.length === 3) {
+    return {
+      type: 'widget', padding: [9, 11], gap: 5, ...rootBg(), refreshAfter: refreshAt(ctx),
+      children: [header(list, titleOf(ctx, list)), { type: 'stack', direction: 'row', gap: 6, flex: 1, children: shown.map((s, i) => compactCard(s, i)) }],
+    };
+  }
+  const five = shown.length >= 5;
+  return {
+    type: 'widget', padding: five ? [10, 12] : 14, gap: five ? 5 : 8, ...rootBg(), refreshAfter: refreshAt(ctx),
+    children: [
+      header(list, titleOf(ctx, list)),
+      {
+        type: 'stack', direction: 'row', alignItems: 'center', gap: 12, flex: 1,
+        children: [
+          { type: 'image', src: ringsSvg(shown.map((s, i) => ({ pct: s.traffic ? (pctLeft(s.traffic) ?? 1) : 0, color: colorOf(i) })), 120, five ? 10 : 12, 3), width: five ? 76 : 80, height: five ? 76 : 80 },
+          glass(shown.map((s, i) => subRow(s, i, 190, { valueSize: five ? 11 : 12, barH: five ? 2.5 : 3 })), { flex: 1, gap: five ? 3 : 5, padding: five ? [6, 10] : [8, 12] }),
+        ],
+      },
+    ],
+  };
+}
+
+function v2MultiLarge(ctx, list) {
+  const shown = list.slice(0, 5);
+  const withT = shown.filter(s => s.traffic && !s.traffic.unlimited && Number.isFinite(s.traffic.remaining));
+  const sumRemain = withT.reduce((a, s) => a + s.traffic.remaining, 0);
+  const sumToday = shown.reduce((a, s) => a + (s.today || 0), 0);
+  const odd = shown.length % 2 === 1;
+  const two = shown.length === 2;
+  const five = shown.length >= 5;
+  const O = five
+    ? { height: 92, gap: 2, padding: [6, 9], name: 11, big: 17, small: 9, ringSize: 42, sumBig: 18, compact: true }
+    : { height: odd ? 146 : (two ? 140 : 128), gap: odd || two ? 4 : 3, padding: [9, 11], name: 12, big: 22, small: 10 };
+  const cells = shown.map((s, i) => detailCard(s, i, O));
+  if (odd) cells.push(sumCard(shown, sumRemain, sumToday, O));
+  const rows = [];
+  // 行高固定，避免 Egern 把整行撑高后卡片上下居中留白
+  for (let k = 0; k < cells.length; k += 2) rows.push({ type: 'stack', direction: 'row', alignItems: 'start', gap: five ? 6 : 8, height: O.height, children: cells.slice(k, k + 2) });
+  if (two) rows.push(weekCard(shown, 132));
+  const top = odd ? [] : [{
+    type: 'stack', direction: 'row', alignItems: 'end', gap: 6,
+    children: [
+      T(`${shown.length} 个订阅 合计剩余`, 11, C.dim, 'medium'),
+      bigRemain({ remaining: sumRemain }, 20),
+      { type: 'spacer' },
+      T(`今日已用 ${fmtBytes(sumToday)}`, 11, C.accent, 'semibold'),
+    ],
+  }];
+  // 纵向撑满：去掉末尾 spacer，改在各段之间插弹性 spacer，多余高度均匀分到间距里（与雷达同款做法）
+  const sections = [header(list, titleOf(ctx, list)), ...top, ...rows];
+  const children = [];
+  sections.forEach((s, i) => { if (i) children.push({ type: 'spacer' }); children.push(s); });
+  return {
+    type: 'widget', padding: five ? [10, 14] : [12, 14], gap: five ? 6 : 8, ...rootBg(), refreshAfter: refreshAt(ctx),
+    children,
+  };
+}
+
+function multiSmall(ctx, list) {
+  const shown = list.slice(0, 4);
+  const n = shown.length;
+  const withT = shown.filter(s => s.traffic && !s.traffic.unlimited && Number.isFinite(s.traffic.remaining));
+  const sumRemain = withT.reduce((a, s) => a + s.traffic.remaining, 0);
+  const sumToday = shown.reduce((a, s) => a + (s.today || 0), 0);
+  const line = (s, i) => {
+    const p = s.traffic ? pctLeft(s.traffic) : null;
+    return {
+      type: 'stack', direction: 'column', alignItems: 'start', gap: 2,
+      children: [
+        { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [dot(colorOf(i)), T(s.name, 10, C.text, 'semibold'), { type: 'spacer' }, T(s.traffic ? fmtBytes(s.traffic.remaining) : '失败', 10, C.text, 'bold'), ...(p != null ? [T(` ${Math.round(p * 100)}%`, 9, colorOf(i), 'semibold')] : [])] },
+        ...(n <= 3 ? [{ type: 'image', src: barSvg(p == null ? 1 : p, colorOf(i), 146, 3), width: 144, height: 3 }] : []),
+      ],
+    };
+  };
+  return {
+    type: 'widget', padding: 13, gap: 6, ...rootBg(), refreshAfter: refreshAt(ctx),
+    children: [
+      { type: 'stack', direction: 'row', alignItems: 'center', gap: 5, children: [icon('chart.pie.fill', C.accent, 12), T(titleOf(ctx, list), 12, C.text, 'semibold'), { type: 'spacer' }, T(lastUpdated(list).slice(-5), 9, C.dim)] },
+      { type: 'spacer' },
+      {
+        type: 'stack', direction: 'row', alignItems: 'center', gap: 8,
+        children: [
+          { type: 'image', src: ringsSvg(shown.map((s, i) => ({ pct: s.traffic ? (pctLeft(s.traffic) ?? 1) : 0, color: colorOf(i) })), 120, 16, 3), width: 44, height: 44 },
+          { type: 'stack', direction: 'column', alignItems: 'start', gap: 0, children: [T('合计剩余', 9, C.dim, 'medium'), bigRemain({ remaining: sumRemain }, 19), T(`今日 ${fmtBytes(sumToday)}`, 9, C.accent, 'semibold')] },
+        ],
+      },
+      { type: 'spacer' },
+      ...shown.map(line),
     ],
   };
 }
@@ -839,7 +977,7 @@ function detailCard(s, i, o = {}) {
     type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
     children: [dot(st.color === C.ok ? color : st.color), T(s.name, F.name, C.text, 'semibold', { minScale: 1 }), { type: 'spacer' }, right],
   };
-  if (!s.traffic) return glass([head, { type: 'spacer' }, T('读取失败', 13, C.dim, 'semibold', { minScale: 1 }), t9(s.error || '稍后自动重试'), { type: 'spacer' }], CARD);
+  if (!s.traffic) return glass([head, { type: 'spacer' }, T(s.nodeCount > 0 && !s.error ? '没有流量信息' : '读取失败', 13, C.dim, 'semibold', { minScale: 1 }), t9(s.error || (s.nodeCount > 0 ? '机场未返回用量' : '稍后自动重试')), { type: 'spacer' }], CARD);
   const t = s.traffic;
   const p = pctLeft(t);
   const daily = dailyBudget(s);
@@ -892,7 +1030,7 @@ function compactCard(s, i) {
     type: 'stack', direction: 'row', alignItems: 'center', gap: 3,
     children: [dot(st.color === C.ok ? color : st.color), T(s.name, 10, C.text, 'semibold', { minScale: 0.8 })],
   };
-  if (!s.traffic) return glass([head, { type: 'spacer' }, T('读取失败', 12, C.dim, 'semibold'), t8(s.error || '稍后重试'), { type: 'spacer' }], CARD);
+  if (!s.traffic) return glass([head, { type: 'spacer' }, T(s.nodeCount > 0 && !s.error ? '没有流量信息' : '读取失败', 12, C.dim, 'semibold'), t8(s.error || (s.nodeCount > 0 ? '机场未返回用量' : '稍后重试')), { type: 'spacer' }], CARD);
   const t = s.traffic;
   const p = pctLeft(t);
   const b = splitBytes(t.remaining);
@@ -922,30 +1060,42 @@ function compactCard(s, i) {
   ], CARD);
 }
 
+// 环形版中号：左侧同心圆环 + 合计，右侧玻璃卡列表（≤2 个订阅时每行多一行明细）
 function multiMedium(ctx, list) {
   const shown = list.slice(0, 5);
-  if (shown.length === 2) {
-    return {
-      type: 'widget', padding: [9, 11], gap: 5, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
-      children: [header(list, titleOf(ctx, list)), { type: 'stack', direction: 'row', gap: 7, flex: 1, children: shown.map((s, i) => detailCard(s, i)) }],
-    };
-  }
-  if (shown.length === 3) {
-    return {
-      type: 'widget', padding: [9, 11], gap: 5, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
-      children: [header(list, titleOf(ctx, list)), { type: 'stack', direction: 'row', gap: 6, flex: 1, children: shown.map((s, i) => compactCard(s, i)) }],
-    };
-  }
-  const five = shown.length >= 5;
+  const n = shown.length;
+  const withT = shown.filter(s => s.traffic && !s.traffic.unlimited && Number.isFinite(s.traffic.remaining));
+  const sumRemain = withT.reduce((a, s) => a + s.traffic.remaining, 0);
+  const sumToday = shown.reduce((a, s) => a + (s.today || 0), 0);
+  const ringStroke = n >= 5 ? 8 : (n >= 4 ? 10 : 12);
+  const valueSize = n >= 5 ? 11 : (n >= 4 ? 12 : (n === 3 ? 13 : 14));
+  const barH = n >= 5 ? 2.5 : (n >= 4 ? 3 : 4);
+  const detailText = n <= 2 ? (s) => {
+    const parts = [`今日 ${s.today == null ? '--' : fmtBytes(s.today)}`];
+    const d = dailyBudget(s);
+    if (d != null) parts.push(`日均 ${fmtBytes(d)}`);
+    const r = nextReset(s.resetDay);
+    const e = s.traffic ? daysUntil(s.traffic.expireAt) : null;
+    if (r) parts.push(r.days === 0 ? '今日重置' : `重置 ${r.days} 天`);
+    else if (e != null) parts.push(`到期 ${Math.max(0, e)} 天`);
+    return parts.join(' · ');
+  } : null;
   return {
-    type: 'widget', padding: five ? [10, 12] : 14, gap: five ? 5 : 8, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
+    type: 'widget', padding: n >= 5 ? [10, 12] : [12, 14], gap: n >= 5 ? 5 : 8, ...rootBg(), refreshAfter: refreshAt(ctx),
     children: [
       header(list, titleOf(ctx, list)),
       {
         type: 'stack', direction: 'row', alignItems: 'center', gap: 12, flex: 1,
         children: [
-          { type: 'image', src: ringsSvg(shown.map((s, i) => ({ pct: s.traffic ? (pctLeft(s.traffic) ?? 1) : 0, color: colorOf(i) })), 120, five ? 10 : 12, 3), width: five ? 76 : 80, height: five ? 76 : 80 },
-          glass(shown.map((s, i) => subRow(s, i, 190, { valueSize: five ? 11 : 12, barH: five ? 2.5 : 3 })), { flex: 1, gap: five ? 3 : 5, padding: five ? [6, 10] : [8, 12] }),
+          {
+            type: 'stack', direction: 'column', alignItems: 'center', gap: 3, width: 84,
+            children: [
+              { type: 'image', src: ringsSvg(shown.map((s, i) => ({ pct: s.traffic ? (pctLeft(s.traffic) ?? 1) : 0, color: colorOf(i) })), 120, ringStroke, 3), width: 68, height: 68 },
+              { type: 'stack', direction: 'row', alignItems: 'end', gap: 1, children: [T(splitBytes(sumRemain).n, 15, C.text, 'bold', { minScale: 0.8 }), T(splitBytes(sumRemain).u, 8, C.dim, 'semibold', { minScale: 1 })] },
+              T(`今日 ${fmtBytes(sumToday)}`, 9, C.accent, 'semibold', { minScale: 0.8 }),
+            ],
+          },
+          glass(shown.map((s, i) => subRow(s, i, 190, { valueSize, barH, detailText })), { flex: 1, gap: n >= 5 ? 3 : (n >= 4 ? 4 : (n === 3 ? 6 : 8)), padding: n >= 5 ? [6, 10] : [9, 12] }),
         ],
       },
     ],
@@ -986,40 +1136,44 @@ function weekCard(shown, height) {
       children: [T('近 7 天用量', 11, C.text, 'semibold', { minScale: 1 }), T(`共 ${fmtBytes(week)}`, 10, C.accent, 'semibold', { minScale: 1 }), { type: 'spacer' }, ...legend],
     },
     { type: 'spacer' },
-    { type: 'image', src: weekSvg(shown, 300, 76), width: 296, height: 70 },
+    { type: 'image', src: weekSvg(shown, 300, Math.max(30, height - 58) + 6), width: 296, height: Math.max(30, height - 58) },
     { type: 'stack', direction: 'row', gap: 0, children: labels.map((l, i) => T(l, 9, i === 6 ? C.text : C.dim, i === 6 ? 'semibold' : 'medium', { flex: 1, textAlign: 'center', minScale: 1 })) },
   ], { height, gap: 4, padding: [9, 11], borderRadius: 16 });
 }
 
+// 环形版大号：顶部大圆环 + 合计，下面每个订阅一张玻璃行卡，底部近 7 天用量图
 function multiLarge(ctx, list) {
   const shown = list.slice(0, 5);
+  const n = shown.length;
   const withT = shown.filter(s => s.traffic && !s.traffic.unlimited && Number.isFinite(s.traffic.remaining));
   const sumRemain = withT.reduce((a, s) => a + s.traffic.remaining, 0);
   const sumToday = shown.reduce((a, s) => a + (s.today || 0), 0);
-  const odd = shown.length % 2 === 1;
-  const two = shown.length === 2;
-  const five = shown.length >= 5;
-  const O = five
-    ? { height: 92, gap: 2, padding: [6, 9], name: 11, big: 17, small: 9, ringSize: 42, sumBig: 18, compact: true }
-    : { height: odd ? 146 : (two ? 140 : 128), gap: odd || two ? 4 : 3, padding: [9, 11], name: 12, big: 22, small: 10 };
-  const cells = shown.map((s, i) => detailCard(s, i, O));
-  if (odd) cells.push(sumCard(shown, sumRemain, sumToday, O));
-  const rows = [];
-  // 行高固定，避免 Egern 把整行撑高后卡片上下居中留白
-  for (let k = 0; k < cells.length; k += 2) rows.push({ type: 'stack', direction: 'row', alignItems: 'start', gap: five ? 6 : 8, height: O.height, children: cells.slice(k, k + 2) });
-  if (two) rows.push(weekCard(shown, 132));
-  const top = odd ? [] : [{
-    type: 'stack', direction: 'row', alignItems: 'end', gap: 6,
+  const nodes = shown.reduce((a, s) => a + (s.nodeCount || 0), 0);
+  const rowH = n >= 5 ? 42 : (n >= 4 ? 48 : (n === 3 ? 52 : 56));
+  const chartH = n >= 3 ? 0 : 100;
+  const rows = shown.map((s, i) => glass([subRow(s, i, 290, { detail: true, valueSize: n >= 5 ? 12 : (n >= 4 ? 13 : 15), barH: n >= 5 ? 3 : (n >= 4 ? 4 : 5) })], { padding: n >= 5 ? [6, 10] : [9, 12], borderRadius: n >= 5 ? 13 : 16, height: rowH, gap: 0 }));
+  const summary = {
+    type: 'stack', direction: 'row', alignItems: 'center', gap: 14, height: n >= 5 ? 64 : (n >= 4 ? 72 : 80),
     children: [
-      T(`${shown.length} 个订阅 合计剩余`, 11, C.dim, 'medium'),
-      bigRemain({ remaining: sumRemain }, 20),
+      { type: 'image', src: ringsSvg(shown.map((s, i) => ({ pct: s.traffic ? (pctLeft(s.traffic) ?? 1) : 0, color: colorOf(i) })), 140, n >= 5 ? 8 : (n >= 4 ? 10 : 13), 3), width: n >= 5 ? 62 : (n >= 4 ? 70 : 78), height: n >= 5 ? 62 : (n >= 4 ? 70 : 78) },
+      {
+        type: 'stack', direction: 'column', alignItems: 'start', gap: 2,
+        children: [
+          T(`${n} 个订阅 · 合计剩余`, 11, C.dim, 'medium'),
+          bigRemain({ remaining: sumRemain }, n >= 5 ? 26 : 30),
+          T(`今日已用 ${fmtBytes(sumToday)}${nodes ? ` · ${nodes} 节点` : ''}`, 11, C.accent, 'semibold'),
+        ],
+      },
       { type: 'spacer' },
-      T(`今日已用 ${fmtBytes(sumToday)}`, 11, C.accent, 'semibold'),
     ],
-  }];
+  };
+  // 纵向撑满：去掉末尾 spacer，改在各段之间插弹性 spacer，多余高度均匀分到间距里（与雷达同款做法）
+  const sections = [header(list, titleOf(ctx, list)), summary, ...rows, ...(chartH ? [weekCard(shown, chartH)] : [])];
+  const children = [];
+  sections.forEach((s, i) => { if (i) children.push({ type: 'spacer' }); children.push(s); });
   return {
-    type: 'widget', padding: five ? [10, 14] : [12, 14], gap: five ? 6 : 8, backgroundGradient: bg(), refreshAfter: refreshAt(ctx),
-    children: [header(list, titleOf(ctx, list)), ...top, ...rows, { type: 'spacer' }],
+    type: 'widget', padding: [12, 14], gap: 7, ...rootBg(), refreshAfter: refreshAt(ctx),
+    children,
   };
 }
 
@@ -1059,6 +1213,8 @@ function lockWidget(list, family) {
 }
 
 export default async function (ctx) {
+  _glassMode = styleMode(ctx) === "glass";
+  const layout = layoutMode(ctx);
   const list = await loadAll(ctx);
   const family = ctx.widgetFamily || 'systemMedium';
   if (family.startsWith('accessory')) return lockWidget(list, family);
@@ -1070,7 +1226,7 @@ export default async function (ctx) {
     if (family === 'systemLarge' || family === 'systemExtraLarge') return singleLarge(ctx, s);
     return singleMedium(ctx, s);
   }
-  if (family === 'systemSmall') return multiSmall(ctx, list);
-  if (family === 'systemLarge' || family === 'systemExtraLarge') return multiLarge(ctx, list);
-  return multiMedium(ctx, list);
+  if (family === 'systemSmall') return layout === 'v2' ? v2MultiSmall(ctx, list) : multiSmall(ctx, list);
+  if (family === 'systemLarge' || family === 'systemExtraLarge') return layout === 'v2' ? v2MultiLarge(ctx, list) : multiLarge(ctx, list);
+  return layout === 'v2' ? v2MultiMedium(ctx, list) : multiMedium(ctx, list);
 }
