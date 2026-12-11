@@ -17,9 +17,13 @@ env_schema:
     default_value: "5"
   DICT_SOURCE:
     name: "字典词源"
-    description: "auto（有道释义+FreeDict音标例句）/ youdao / freedict"
+    description: "auto（有道释义+FreeDict音标例句）/ youdao / freedict；若填写了扇贝 Cookie 则优先使用扇贝"
     options: ["auto", "youdao", "freedict"]
     default_value: "auto"
+  SHANBAY_COOKIE:
+    name: "扇贝 Cookie（选填）"
+    description: "留空走默认字典；填入扇贝登录 Cookie 后，单词音标/释义/例句优先取自扇贝 API，自定义笔记与曲线仍有效"
+    default_value: ""
   WIDGET_STYLE:
     name: "小组件样式"
     description: "glass 透明毛玻璃（默认）/ classic 深色卡片"

@@ -122,7 +122,8 @@ async function loadVocabList(ctx, forceRemote = false) {
 }
 
 async function lookupDict(ctx, word) {
-  const cacheKey = DICT_PREFIX + word.toLowerCase();
+  const shanbayCookie = String(ctx.env?.SHANBAY_COOKIE || '').trim();
+  const cacheKey = DICT_PREFIX + (shanbayCookie ? 'sb_' : 'df_') + word.toLowerCase();
   try {
     const cached = ctx.storage.getJSON(cacheKey);
     if (cached && (cached.meaning || cached.phonetic || cached.example)) return cached;
@@ -131,7 +132,44 @@ async function lookupDict(ctx, word) {
   const dictMode = String(ctx.env?.DICT_SOURCE || 'auto').trim().toLowerCase();
   const out = { meaning: '', phonetic: '', example: '' };
 
-  if (dictMode === 'auto' || dictMode === 'youdao') {
+  if (shanbayCookie) {
+    try {
+      const r = await ctx.http.get(
+        `https://apiv3.shanbay.com/abc/words/senses?vocabulary_content=${encodeURIComponent(word)}`,
+        {
+          headers: {
+            'Cookie': shanbayCookie,
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+            'Referer': 'https://web.shanbay.com/',
+          },
+          timeout: 7000,
+        }
+      );
+      if (r.status === 200) {
+        const j = await r.json();
+        const data = j?.data || j || {};
+        const pron = data.pronunciations || data.pronunciation || {};
+        const us = pron.us || pron.ipa || '';
+        if (us) out.phonetic = us.startsWith('/') ? us : `/${us}/`;
+        const defsCn = data.definitions?.cn || data.cn_definition || [];
+        if (Array.isArray(defsCn) && defsCn.length) {
+          out.meaning = defsCn.map(d => `${d.pos ? d.pos + ' ' : ''}${d.def || d.definition || ''}`.trim()).filter(Boolean).join('；');
+        } else if (typeof defsCn === 'string') {
+          out.meaning = defsCn.trim();
+        } else if (data.definition) {
+          out.meaning = String(data.definition).trim();
+        }
+        const ex = (data.examples && data.examples[0]) || (data.examples_v2 && data.examples_v2[0]);
+        if (ex) {
+          const en = ex.content_en || ex.sentence || ex.en || '';
+          const cn = ex.content_cn || ex.translation || ex.cn || '';
+          if (en) out.example = cn ? `${en} (${cn})` : en;
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!out.meaning && (dictMode === 'auto' || dictMode === 'youdao')) {
     try {
       const r = await ctx.http.get(
         `https://dict.youdao.com/suggest?num=1&doctype=json&q=${encodeURIComponent(word)}`,
@@ -143,7 +181,7 @@ async function lookupDict(ctx, word) {
     } catch (_) {}
   }
 
-  if (dictMode === 'auto' || dictMode === 'freedict') {
+  if ((!out.meaning || !out.phonetic || !out.example) && (dictMode === 'auto' || dictMode === 'freedict')) {
     try {
       const r = await ctx.http.get(
         `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`,
@@ -304,6 +342,35 @@ function applyReviewResult(ctx, word, result) {
   return progress[k];
 }
 
+function jumpReviewStage(ctx, word, targetStage) {
+  const curve = parseCurve(ctx.env?.CURVE_DAYS);
+  const progress = getProgressMap(ctx);
+  const daily = getDailyState(ctx);
+  const k = String(word || '').trim().toLowerCase();
+  if (!k) return null;
+
+  const now = Date.now();
+  const prev = progress[k] || { stage: 0, wrongCount: 0, mastered: false };
+  const isNew = !progress[k];
+  const stNum = Math.max(1, Math.min(curve.length, parseInt(targetStage, 10) || 1));
+  const days = curve[stNum - 1] || 1;
+
+  progress[k] = {
+    stage: stNum,
+    nextReviewAt: now + days * 86400000,
+    lastReviewedAt: now,
+    wrongCount: prev.wrongCount || 0,
+    mastered: stNum >= curve.length,
+  };
+
+  if (isNew && !daily.newWords.includes(k)) daily.newWords.push(k);
+  if (!daily.reviewed.includes(k)) daily.reviewed.push(k);
+
+  saveProgressMap(ctx, progress);
+  saveDailyState(ctx, daily);
+  return { state: progress[k], days };
+}
+
 function formatStageLabel(state, curve) {
   if (!state) return '新词';
   if (state.mastered) return '已掌握';
@@ -340,6 +407,11 @@ async function handleHttpRequest(ctx) {
         ? `已打卡「${params.word}」：记住 ✓（${st.mastered ? '已掌握' : `推进至 L${st.stage}`}）`
         : `已标记「${params.word}」：忘记 ↻（已安排近期重学）`;
     }
+  } else if (path.startsWith('/jump') && params.word && params.stage) {
+    const res = jumpReviewStage(ctx, params.word, params.stage);
+    if (res) {
+      banner = `已将「${params.word}」跳转至 L${res.state.stage}/${parseCurve(ctx.env?.CURVE_DAYS).length}（${res.days}天后复习）`;
+    }
   }
 
   const forceSync = path.startsWith('/sync');
@@ -371,6 +443,10 @@ async function handleHttpRequest(ctx) {
   .btn{flex:1;text-align:center;text-decoration:none;padding:13px 0;border-radius:12px;font-weight:700;font-size:15px}
   .miss{background:#3d1f24;color:#ff7b72;border:1px solid #f8514955}
   .ok{background:#143624;color:#3fb950;border:1px solid #2ea04355}
+  .curve{display:flex;gap:6px;margin-top:14px}
+  .seg{flex:1;text-align:center;text-decoration:none;padding:6px 0;border-radius:8px;font-size:12px;font-weight:700;background:#21262d;color:#8b949e}
+  .seg.done{background:#143624;color:#3fb950}
+  .seg.act{background:#1f6feb44;color:#58a6ff;border:1px solid #58a6ff66}
   .foot{margin-top:14px;display:flex;justify-content:space-between;font-size:12px;color:#8b949e}
   .link{color:#58a6ff;text-decoration:none}
 </style></head><body><div class="wrap">
@@ -383,6 +459,11 @@ async function handleHttpRequest(ctx) {
     <div class="box"><div class="lbl">字典释义</div>${escapeHtml(card.meaning)}</div>
     ${card.note ? `<div class="box"><div class="lbl">自定义词卡笔记</div>${escapeHtml(card.note)}</div>` : ''}
     ${card.example ? `<div class="box"><div class="lbl">例句</div>${escapeHtml(card.example)}</div>` : ''}
+    <div class="curve">${q.curve.map((days, idx) => {
+      const curIdx = currentItem?.state?.mastered ? q.curve.length : (currentItem?.state?.stage || 0);
+      const cls = idx < curIdx ? 'seg done' : (idx === curIdx && !currentItem?.state?.mastered ? 'seg act' : 'seg');
+      return `<a class="${cls}" href="http://ebbinghaus.local/jump?word=${encodeURIComponent(card.word)}&stage=${idx + 1}">${days}d</a>`;
+    }).join('')}</div>
     <div class="btns">
       <a class="btn miss" href="http://ebbinghaus.local/review?word=${encodeURIComponent(card.word)}&res=miss">忘记了 ↻</a>
       <a class="btn ok" href="http://ebbinghaus.local/review?word=${encodeURIComponent(card.word)}&res=ok">记住了 ✓</a>
@@ -492,7 +573,7 @@ async function handleWidget(ctx) {
     ? `已掌握 ✓ · 曲线 ${q.curve.join('/')}天`
     : `曲线 ${q.curve.join('/')}天 · 记后 ${nextDays}d`;
 
-  const buildCurveBar = (compact = false) => ({
+  const buildCurveBar = (compact = false, interactive = true) => ({
     type: 'stack', direction: 'column', gap: compact ? 2 : 4,
     children: [
       {
@@ -501,15 +582,33 @@ async function handleWidget(ctx) {
           const done = idx < stageIdx;
           const active = idx === stageIdx && !pick?.state?.mastered;
           const color = done ? C.ok : (active ? C.accent : '#8E8E9344');
+          const jumpUrl = `http://ebbinghaus.local/jump?word=${encodeURIComponent(card.word)}&stage=${idx + 1}`;
+          if (!interactive) {
+            return {
+              type: 'stack', flex: 1, height: 3, borderRadius: 2, backgroundColor: color, children: [],
+            };
+          }
           return {
-            type: 'stack', flex: 1, height: compact ? 3 : 4, borderRadius: 2, backgroundColor: color, children: [],
+            type: 'stack', flex: 1, height: compact ? 14 : 16, borderRadius: 4,
+            backgroundColor: color, alignItems: 'center', justifyContent: 'center',
+            url: jumpUrl,
+            children: [
+              {
+                type: 'text',
+                text: `${days}d`,
+                font: { size: compact ? 8 : 9, weight: 'bold' },
+                textColor: (done || active) ? '#FFFFFF' : C.text,
+                maxLines: 1,
+                minScale: 0.7,
+              },
+            ],
           };
         }),
       },
       ...(!compact ? [{
         type: 'stack', direction: 'row', alignItems: 'center',
         children: [
-          { type: 'text', text: curveSummary, font: { size: 9, weight: 'medium' }, textColor: C.sub, maxLines: 1, minScale: 0.75 },
+          { type: 'text', text: `${curveSummary} · 点胶囊快速跳转`, font: { size: 9, weight: 'medium' }, textColor: C.sub, maxLines: 1, minScale: 0.75 },
           { type: 'spacer' },
           { type: 'text', text: stageTxt, font: { size: 9, weight: 'bold' }, textColor: C.accent },
         ],
@@ -529,7 +628,7 @@ async function handleWidget(ctx) {
             { type: 'text', text: `待${q.dueCount}+新${q.newCount}`, font: { size: 9, weight: 'medium' }, textColor: C.sub },
           ],
         },
-        buildCurveBar(true),
+        buildCurveBar(true, false),
         { type: 'spacer' },
         { type: 'text', text: card.word, font: { size: 18, weight: 'heavy' }, textColor: C.text, maxLines: 1, minScale: 0.65 },
         ...(card.phonetic ? [{ type: 'text', text: card.phonetic, font: { size: 10 }, textColor: C.sub, maxLines: 1 }] : []),
