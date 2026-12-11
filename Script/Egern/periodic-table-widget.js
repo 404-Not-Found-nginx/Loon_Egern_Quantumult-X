@@ -6,7 +6,7 @@
  * 默认每 5 分钟随机切换一个元素（数据首次拉取后永久缓存在本地）。
  */
 
-const STORE_DATA = 'eg_periodic_table_v1';
+const STORE_DATA = 'eg_periodic_table_v2';
 const DEFAULT_DATA_URL = 'https://raw.githubusercontent.com/404-Not-Found-nginx/Loon_Egern_Quantumult-X/main/Data/Egern/Modules/periodic-table.json';
 
 function categoryColor(cat) {
@@ -53,6 +53,54 @@ function bohrSvg(el, size, accent) {
   parts.push(`<circle cx="${cx}" cy="${cy}" r="${nucR.toFixed(1)}" fill="${accent}" fill-opacity="0.22" stroke="${accent}" stroke-width="1.3"/>`);
   parts.push(`<text x="${cx}" y="${(cy + Number(fontSize) * 0.35).toFixed(1)}" text-anchor="middle" font-family="-apple-system,Helvetica,sans-serif" font-weight="800" font-size="${fontSize}" fill="${accent}">${el.s}</text>`);
 
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${parts.join('')}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+// 高斯型基函数 (GTO) 2D 波函数切片：按 s / p / d / f 轨道对称性渲染正负波瓣
+function orbitalSvg(el, size, accent) {
+  const N = 26;
+  const cell = size / N;
+  const blk = String(el.blk || 's').toLowerCase();
+  const parts = [];
+  let maxAbs = 0.0001;
+  const grid = [];
+
+  for (let iy = 0; iy < N; iy += 1) {
+    for (let ix = 0; ix < N; ix += 1) {
+      const x = ((ix + 0.5) / N) * 2 - 1;
+      const y = ((iy + 0.5) / N) * 2 - 1;
+      const r2 = x * x + y * y;
+      const r = Math.sqrt(r2);
+      const env = Math.exp(-3.4 * r2);
+      let psi = 0;
+      if (blk === 's') {
+        psi = (1 - 1.6 * r2) * Math.exp(-2.8 * r2);
+      } else if (blk === 'p') {
+        psi = x * env * 2.2;
+      } else if (blk === 'd') {
+        psi = (x * y) * Math.exp(-4.0 * r2) * 5.0;
+      } else {
+        // f 轨道三叶六瓣对称性: x*(x^2 - 3y^2)
+        psi = x * (x * x - 3 * y * y) * Math.exp(-4.5 * r2) * 8.0;
+      }
+      if (r > 0.96) psi = 0;
+      if (Math.abs(psi) > maxAbs) maxAbs = Math.abs(psi);
+      grid.push({ ix, iy, psi });
+    }
+  }
+
+  for (const g of grid) {
+    const norm = Math.abs(g.psi) / maxAbs;
+    if (norm < 0.08) continue;
+    const color = g.psi >= 0 ? '#58A6FF' : '#FF453A';
+    const op = Math.min(0.92, norm * 0.95).toFixed(2);
+    parts.push(`<rect x="${(g.ix * cell).toFixed(1)}" y="${(g.iy * cell).toFixed(1)}" width="${(cell + 0.35).toFixed(1)}" height="${(cell + 0.35).toFixed(1)}" fill="${color}" fill-opacity="${op}"/>`);
+  }
+
+  const c = size / 2;
+  parts.push(`<circle cx="${c}" cy="${c}" r="${(size * 0.47).toFixed(1)}" fill="none" stroke="#8E8E93" stroke-opacity="0.25" stroke-width="0.8"/>`);
+  parts.push(`<text x="${(size - 4).toFixed(1)}" y="${(size - 4).toFixed(1)}" text-anchor="end" font-family="-apple-system,sans-serif" font-weight="700" font-size="${Math.max(8, size * 0.09).toFixed(1)}" fill="${accent}">${el.s} · ${blk}轨道</text>`);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${parts.join('')}</svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
@@ -144,6 +192,8 @@ export default async function (ctx) {
   const accent = categoryColor(el.cat);
   const shellsStr = (el.sh || []).join(', ');
   const posStr = `第${el.grp === '-' ? '副' : el.grp}族 · ${el.per}周期 · ${el.blk}区`;
+  const useOrbital = String(env.MODEL_VIEW || 'bohr').trim().toLowerCase() === 'orbital';
+  const renderModelSvg = (sz) => useOrbital ? orbitalSvg(el, sz, accent) : bohrSvg(el, sz, accent);
 
   if (isLock) {
     return {
@@ -161,7 +211,7 @@ export default async function (ctx) {
   });
 
   if (isSmall) {
-    const svg = bohrSvg(el, 62, accent);
+    const svg = renderModelSvg(62);
     return {
       type: 'widget', padding: 12, gap: 4, ...rootBg, refreshAfter,
       children: [
@@ -194,7 +244,7 @@ export default async function (ctx) {
   }
 
   if (isLarge) {
-    const svg = bohrSvg(el, 134, accent);
+    const svg = renderModelSvg(134);
     return {
       type: 'widget', padding: 16, gap: 8, ...rootBg, refreshAfter,
       children: [
@@ -221,15 +271,16 @@ export default async function (ctx) {
           type: 'stack', direction: 'row', alignItems: 'center', gap: 10, padding: [10, 12], borderRadius: 14, backgroundColor: C.card, flex: 1,
           children: [
             {
-              type: 'stack', direction: 'column', gap: 5, flex: 1,
+              type: 'stack', direction: 'column', gap: 4, flex: 1,
               children: [
                 mkKv('原子质量', el.mass, C.text),
-                mkKv('电子排布', el.ec, accent, 2),
-                mkKv('电子层数', shellsStr, C.text),
+                mkKv('第一电离', el.ie1, C.text),
+                mkKv('电子排布', `${el.ec} (${shellsStr})`, accent, 2),
                 mkKv('常见离子', el.ions, accent),
-                mkKv('晶体结构', el.cry, C.text),
-                mkKv('磁　　序', el.mag, C.text),
-                ...(el.disc ? [mkKv('发　　现', el.disc, C.sub, 2)] : []),
+                mkKv('稳态构型', el.stable, C.text, 2),
+                mkKv('典型激发', el.exc, accent, 2),
+                mkKv('晶体/磁', `${el.cry} · ${el.mag}`, C.text),
+                ...(el.disc ? [mkKv('发现历史', el.disc, C.sub)] : []),
               ],
             },
             { type: 'image', src: svg, width: 134, height: 134 },
@@ -248,7 +299,7 @@ export default async function (ctx) {
   }
 
   // systemMedium
-  const svg = bohrSvg(el, 108, accent);
+  const svg = renderModelSvg(104);
   return {
     type: 'widget', padding: [11, 13], gap: 6, ...rootBg, refreshAfter,
     children: [
@@ -265,17 +316,17 @@ export default async function (ctx) {
         type: 'stack', direction: 'row', alignItems: 'center', gap: 10, padding: [8, 10], borderRadius: 12, backgroundColor: C.card, flex: 1,
         children: [
           {
-            type: 'stack', direction: 'column', gap: 2.5, flex: 1,
+            type: 'stack', direction: 'column', gap: 2, flex: 1,
             children: [
               mkKv('族周区', posStr, C.sub),
-              mkKv('原子量', el.mass, C.text),
-              mkKv('排　布', `${el.ec} (${shellsStr})`, accent, 2),
-              mkKv('离子型', el.ions, accent),
-              mkKv('晶/磁', `${el.cry} · ${el.mag}`, C.text),
-              ...(el.disc ? [mkKv('发　现', el.disc, C.sub)] : []),
+              mkKv('质量/电离', `${el.mass} · ${el.ie1}`, C.text),
+              mkKv('排　布', `${el.ec} (${shellsStr})`, accent),
+              mkKv('稳　态', el.stable || el.ions, accent),
+              mkKv('激　发', el.exc, C.text),
+              mkKv('晶/磁', `${el.cry} · ${el.mag}`, C.sub),
             ],
           },
-          { type: 'image', src: svg, width: 108, height: 108 },
+          { type: 'image', src: svg, width: 104, height: 104 },
         ],
       },
     ],
