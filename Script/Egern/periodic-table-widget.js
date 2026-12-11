@@ -57,75 +57,6 @@ function bohrSvg(el, size, accent) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-// 平滑矢量版 2D 原子轨道波函数切片：按 s / p / d / f 对称性绘制多层等值波瓣 + 节面 + 相位标注
-function orbitalSvg(el, size, accent) {
-  const blk = String(el.blk || 's').toLowerCase();
-  const c = size / 2;
-  const rMax = size * 0.41;
-  const parts = [];
-  const blue = '#58A6FF';
-  const red = '#FF453A';
-
-  // 外圈参考框与坐标轴（节面示意）
-  parts.push(`<circle cx="${c}" cy="${c}" r="${(rMax + 3).toFixed(1)}" fill="none" stroke="#8E8E93" stroke-opacity="0.22" stroke-width="0.8"/>`);
-
-  if (blk === 's') {
-    // s 轨道：球对称径向节面同心层
-    const layers = [
-      { r: rMax * 0.96, col: blue, op: 0.22 },
-      { r: rMax * 0.72, col: blue, op: 0.36 },
-      { r: rMax * 0.44, col: red,  op: 0.45 },
-      { r: rMax * 0.20, col: red,  op: 0.78 },
-    ];
-    for (const l of layers) {
-      parts.push(`<circle cx="${c}" cy="${c}" r="${l.r.toFixed(1)}" fill="${l.col}" fill-opacity="${l.op}" stroke="${l.col}" stroke-opacity="0.5" stroke-width="0.7"/>`);
-    }
-    parts.push(`<circle cx="${c}" cy="${c}" r="${(rMax * 0.52).toFixed(1)}" fill="none" stroke="#E6EDF3" stroke-opacity="0.45" stroke-dasharray="2,2" stroke-width="0.7"/>`);
-  } else {
-    const lobeCount = blk === 'p' ? 2 : (blk === 'd' ? 4 : 6);
-    const petalLen = rMax * (lobeCount === 2 ? 0.92 : 0.94);
-    const petalW = lobeCount === 2 ? rMax * 0.56 : (lobeCount === 4 ? rMax * 0.38 : rMax * 0.26);
-
-    // 节面虚线
-    for (let k = 0; k < lobeCount / 2; k += 1) {
-      const ang = (Math.PI * k) / (lobeCount / 2) + (lobeCount === 2 ? Math.PI / 2 : 0);
-      const x1 = c + (rMax + 2) * Math.cos(ang);
-      const y1 = c + (rMax + 2) * Math.sin(ang);
-      const x2 = c - (rMax + 2) * Math.cos(ang);
-      const y2 = c - (rMax + 2) * Math.sin(ang);
-      parts.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#8E8E93" stroke-opacity="0.35" stroke-dasharray="2,2" stroke-width="0.7"/>`);
-    }
-
-    // 3 层高斯等值波瓣（由外向内叠加）
-    for (let i = 0; i < lobeCount; i += 1) {
-      const deg = (360 / lobeCount) * i + (lobeCount === 4 ? 45 : 0);
-      const isPos = i % 2 === 0;
-      const col = isPos ? blue : red;
-      for (const [scale, op] of [[1.0, 0.24], [0.74, 0.42], [0.48, 0.65]]) {
-        const L = petalLen * scale;
-        const W = petalW * scale;
-        const path = `M 0 0 C ${(W * 0.9).toFixed(1)} ${(-L * 0.38).toFixed(1)}, ${(W * 0.85).toFixed(1)} ${(-L * 0.95).toFixed(1)}, 0 ${(-L).toFixed(1)} C ${(-W * 0.85).toFixed(1)} ${(-L * 0.95).toFixed(1)}, ${(-W * 0.9).toFixed(1)} ${(-L * 0.38).toFixed(1)}, 0 0 Z`;
-        parts.push(`<path d="${path}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-opacity="${scale === 1 ? '0.65' : '0'}" stroke-width="0.7" transform="translate(${c},${c}) rotate(${deg})"/>`);
-      }
-      // 相位符号 + / -
-      const rad = ((deg - 90) * Math.PI) / 180;
-      const lx = c + petalLen * 0.66 * Math.cos(rad);
-      const ly = c + petalLen * 0.66 * Math.sin(rad) + 3;
-      parts.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-family="-apple-system,sans-serif" font-weight="800" font-size="${Math.max(8, size * 0.08).toFixed(1)}" fill="#FFFFFF" fill-opacity="0.88">${isPos ? '+' : '−'}</text>`);
-    }
-  }
-
-  // 中心核点与底部图例
-  parts.push(`<circle cx="${c}" cy="${c}" r="2.3" fill="#FFFFFF" fill-opacity="0.9"/>`);
-  const fz = Math.max(7.5, size * 0.075).toFixed(1);
-  parts.push(`<text x="4" y="${(size - 3).toFixed(1)}" font-family="-apple-system,sans-serif" font-weight="700" font-size="${fz}" fill="${blue}">+ψ</text>`);
-  parts.push(`<text x="${(Number(fz) * 2.1).toFixed(1)}" y="${(size - 3).toFixed(1)}" font-family="-apple-system,sans-serif" font-weight="700" font-size="${fz}" fill="${red}">−ψ</text>`);
-  parts.push(`<text x="${(size - 3).toFixed(1)}" y="${(size - 3).toFixed(1)}" text-anchor="end" font-family="-apple-system,sans-serif" font-weight="700" font-size="${fz}" fill="${accent}">${el.s}·${blk}轨道</text>`);
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${parts.join('')}</svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 async function loadElements(ctx) {
   const dataUrl = String(ctx.env?.DATA_URL || '').trim() || DEFAULT_DATA_URL;
   try {
@@ -213,8 +144,7 @@ export default async function (ctx) {
   const accent = categoryColor(el.cat);
   const shellsStr = (el.sh || []).join(', ');
   const posStr = `第${el.grp === '-' ? '副' : el.grp}族 · ${el.per}周期 · ${el.blk}区`;
-  const useOrbital = String(env.MODEL_VIEW || 'bohr').trim().toLowerCase() === 'orbital';
-  const renderModelSvg = (sz) => useOrbital ? orbitalSvg(el, sz, accent) : bohrSvg(el, sz, accent);
+  const renderModelSvg = (sz) => bohrSvg(el, sz, accent);
 
   if (isLock) {
     return {

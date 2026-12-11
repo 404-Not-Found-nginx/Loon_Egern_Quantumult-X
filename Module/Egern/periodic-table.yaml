@@ -17,11 +17,6 @@ env_schema:
     description: "glass 透明毛玻璃（默认）/ classic 深色卡片"
     options: ["glass", "classic"]
     default_value: "glass"
-  MODEL_VIEW:
-    name: "电子模型视图"
-    description: "bohr 波尔电子壳层模型（默认）/ orbital 高斯波函数轨道切片"
-    options: ["bohr", "orbital"]
-    default_value: "bohr"
   PIN_ELEMENT:
     name: "固定元素（选填）"
     description: "留空自动随机；填入序号(92)、符号(U)或中文名(铀)可固定显示该元素"
