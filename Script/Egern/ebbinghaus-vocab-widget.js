@@ -63,13 +63,14 @@ function parseVocabText(text) {
     .map(line => line.trim())
     .filter(line => line && !line.startsWith('#'))
     .map(line => {
-      // 支持简单 "word | 助记 | 标签" 文本行格式
+      // 支持简单 "word | 助记 | 标签 | 释义 | 例句" 文本行格式
       const parts = line.split('|').map(p => p.trim());
       return normalizeEntry({
         word: parts[0],
         note: parts[1] || '',
         tag: parts[2] || '',
         meaning: parts[3] || '',
+        example: parts[4] || '',
       });
     })
     .filter(Boolean);
@@ -485,6 +486,37 @@ async function handleWidget(ctx) {
     children: [{ type: 'text', text: label, font: { size: 10, weight: 'bold' }, textColor: color, maxLines: 1 }],
   });
 
+  const stageIdx = pick?.state?.mastered ? q.curve.length : (pick?.state?.stage || 0);
+  const nextDays = q.curve[Math.min(stageIdx, q.curve.length - 1)] || 1;
+  const curveSummary = pick?.state?.mastered
+    ? `已掌握 ✓ · 曲线 ${q.curve.join('/')}天`
+    : `曲线 ${q.curve.join('/')}天 · 记后 ${nextDays}d`;
+
+  const buildCurveBar = (compact = false) => ({
+    type: 'stack', direction: 'column', gap: compact ? 2 : 4,
+    children: [
+      {
+        type: 'stack', direction: 'row', gap: 3,
+        children: q.curve.map((days, idx) => {
+          const done = idx < stageIdx;
+          const active = idx === stageIdx && !pick?.state?.mastered;
+          const color = done ? C.ok : (active ? C.accent : '#8E8E9344');
+          return {
+            type: 'stack', flex: 1, height: compact ? 3 : 4, borderRadius: 2, backgroundColor: color, children: [],
+          };
+        }),
+      },
+      ...(!compact ? [{
+        type: 'stack', direction: 'row', alignItems: 'center',
+        children: [
+          { type: 'text', text: curveSummary, font: { size: 9, weight: 'medium' }, textColor: C.sub, maxLines: 1, minScale: 0.75 },
+          { type: 'spacer' },
+          { type: 'text', text: stageTxt, font: { size: 9, weight: 'bold' }, textColor: C.accent },
+        ],
+      }] : []),
+    ],
+  });
+
   if (isSmall) {
     return {
       type: 'widget', padding: 12, gap: 4, ...rootBg, refreshAfter, url: panelUrl,
@@ -492,11 +524,12 @@ async function handleWidget(ctx) {
         {
           type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
           children: [
-            { type: 'text', text: stageTxt, font: { size: 9, weight: 'bold' }, textColor: C.accent },
+            { type: 'text', text: pick?.state?.mastered ? stageTxt : `${stageTxt}→${nextDays}d`, font: { size: 9, weight: 'bold' }, textColor: C.accent },
             { type: 'spacer' },
             { type: 'text', text: `待${q.dueCount}+新${q.newCount}`, font: { size: 9, weight: 'medium' }, textColor: C.sub },
           ],
         },
+        buildCurveBar(true),
         { type: 'spacer' },
         { type: 'text', text: card.word, font: { size: 18, weight: 'heavy' }, textColor: C.text, maxLines: 1, minScale: 0.65 },
         ...(card.phonetic ? [{ type: 'text', text: card.phonetic, font: { size: 10 }, textColor: C.sub, maxLines: 1 }] : []),
@@ -538,6 +571,7 @@ async function handleWidget(ctx) {
             ...(card.note ? [{ type: 'text', text: `助记：${card.note}`, font: { size: 11, weight: 'medium' }, textColor: C.gold, maxLines: 2 }] : []),
             ...(card.example ? [{ type: 'text', text: `例句：${card.example}`, font: { size: 10 }, textColor: C.sub, maxLines: 2 }] : []),
             { type: 'spacer' },
+            buildCurveBar(false),
             ...(upNext ? [{ type: 'text', text: `队列：${upNext}`, font: { size: 9 }, textColor: C.sub, maxLines: 1 }] : []),
           ],
         },
@@ -556,7 +590,7 @@ async function handleWidget(ctx) {
 
   // systemMedium
   return {
-    type: 'widget', padding: [12, 14], gap: 6, ...rootBg, refreshAfter, url: panelUrl,
+    type: 'widget', padding: [12, 14], gap: 5, ...rootBg, refreshAfter, url: panelUrl,
     children: [
       {
         type: 'stack', direction: 'row', alignItems: 'center', gap: 5,
@@ -566,20 +600,21 @@ async function handleWidget(ctx) {
           ...(card.phonetic ? [{ type: 'text', text: card.phonetic, font: { size: 10 }, textColor: C.sub, maxLines: 1 }] : []),
           { type: 'spacer' },
           ...(card.tag ? [{ type: 'text', text: card.tag, font: { size: 9, weight: 'semibold' }, textColor: C.gold }] : []),
-          { type: 'text', text: stageTxt, font: { size: 10, weight: 'bold' }, textColor: C.accent },
+          { type: 'text', text: pick?.state?.mastered ? stageTxt : `${stageTxt}→${nextDays}d`, font: { size: 10, weight: 'bold' }, textColor: C.accent },
         ],
       },
       {
-        type: 'stack', direction: 'column', gap: 3, padding: [8, 10], borderRadius: 12, backgroundColor: C.card, flex: 1,
+        type: 'stack', direction: 'column', gap: 3, padding: [7, 10], borderRadius: 12, backgroundColor: C.card, flex: 1,
         children: [
           { type: 'text', text: meaningShown, font: { size: 11, weight: 'medium' }, textColor: C.text, maxLines: 2 },
           ...(card.note ? [{ type: 'text', text: `助记：${card.note}`, font: { size: 10 }, textColor: C.gold, maxLines: 1 }] : []),
         ],
       },
+      buildCurveBar(true),
       {
         type: 'stack', direction: 'row', alignItems: 'center', gap: 6,
         children: [
-          { type: 'text', text: `待${q.dueCount} · 新${q.newCount} · 熟${q.masteredCount}/${q.totalCount}`, font: { size: 9, weight: 'medium' }, textColor: C.sub },
+          { type: 'text', text: `待${q.dueCount} · 新${q.newCount} · ${q.curve.join('/')}`, font: { size: 9, weight: 'medium' }, textColor: C.sub, maxLines: 1, minScale: 0.75 },
           { type: 'spacer' },
           mkPill('忘记 ↻', C.miss, missUrl),
           mkPill('记住 ✓', C.ok, okUrl),
